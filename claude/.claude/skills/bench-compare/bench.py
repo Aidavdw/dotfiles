@@ -2,6 +2,7 @@
 """Before-and-after benchmarks for the bench-compare skill, see SKILL.md.
 
 bench.py sync <repo> <ref> <dest>
+bench.py smoke <spec.json>
 bench.py check
 bench.py run <spec.json>
 """
@@ -43,6 +44,10 @@ MIN_SECONDS = 0.05
 MAX_SECONDS = 0.3
 TARGET_SECONDS = 0.12
 MAX_CALIBRATION_STEPS = 10
+# A cold run, a timed run, and usually a step or two to reach the right scale.
+ESTIMATED_CALIBRATION_PROCESSES = 4
+
+SMOKE_SCALE = 10_000
 
 MAX_LOAD = 2.0
 MAX_CORE_BUSY = 0.5
@@ -90,6 +95,80 @@ def git_output(repo: str, *args: str) -> str:
     if result.returncode != 0:
         raise BenchError(result.stderr.strip())
     return result.stdout.strip()
+
+
+# smoke
+
+
+def smoke(spec_path: str) -> None:
+    """Runs every case once per side at a small scale, and estimates how long `run` will take."""
+    spec = load_spec(spec_path)
+    low = high = 0.0
+    for case in spec["cases"]:
+        overhead = max(smoke_overhead_seconds(spec, case, side) for side in SIDES)
+        if case_timing(case) == "wall":
+            log(f"ok: {case['name']} (wall-timed), {overhead:.2g} s per process")
+        else:
+            log(
+                f"ok: {case['name']} ({case['engine']}),"
+                f" {overhead:.2g} s per process besides the timed runs"
+            )
+        case_low, case_high = estimated_case_seconds(case, overhead)
+        low += case_low
+        high += case_high
+    print(
+        f"Estimated duration: {format_rough_duration(low)} to {format_rough_duration(high)}"
+    )
+
+
+def smoke_overhead_seconds(spec: dict, case: dict, side: str) -> float:
+    """Runs `case` once at a small scale, and returns the process's time outside the timed run.
+
+    For a wall-timed case, that is the whole process.
+    """
+    scale = case.get("scale")
+    if scale is not None:
+        scale = min(scale, SMOKE_SCALE)
+    start = time.perf_counter()
+    printed = run_once(spec, case, side, scale, runs=1)
+    seconds = time.perf_counter() - start
+    if case_timing(case) == "wall":
+        return seconds
+    return seconds - sum(printed)
+
+
+def estimated_case_seconds(case: dict, overhead: float) -> tuple[float, float]:
+    """How long `bench_case` takes with the fewest and the most rounds.
+
+    Assumes every calibrated run takes `TARGET_SECONDS`,
+    and that building the input costs as much as at the smoke scale.
+    """
+    calibrated = case.get("scale") is not None
+    if case_timing(case) == "wall":
+        limits = WALL_ROUND_LIMITS
+        # Calibration scales the whole process to about `TARGET_SECONDS`.
+        single_run_process = round_process = (
+            max(overhead, TARGET_SECONDS) if calibrated else overhead
+        )
+    else:
+        limits = PRINTED_ROUND_LIMITS
+        # Each process also runs the query once untimed.
+        single_run_process = overhead + 2 * TARGET_SECONDS
+        round_process = overhead + (1 + RUNS_PER_PROCESS) * TARGET_SECONDS
+
+    calibration = ESTIMATED_CALIBRATION_PROCESSES if calibrated else 0
+    before_rounds = (calibration + len(SIDES)) * single_run_process
+    low, high = (
+        before_rounds + rounds * len(SIDES) * round_process
+        for rounds in (limits.minimum, limits.maximum)
+    )
+    return low, high
+
+
+def format_rough_duration(seconds: float) -> str:
+    if seconds < 90:
+        return f"{seconds:.0f} s"
+    return f"{seconds / 60:.0f} min"
 
 
 # check
@@ -181,8 +260,7 @@ def check() -> None:
 
 
 def run(spec_path: str) -> None:
-    spec = json.loads(Path(spec_path).read_text())
-    validate_spec(spec)
+    spec = load_spec(spec_path)
     seed = spec.get("seed", random.randrange(2**32))
     rng = random.Random(seed)
 
@@ -199,6 +277,12 @@ def run(spec_path: str) -> None:
         )
     )
     print(report(spec, seed, state, warnings, results, results_path))
+
+
+def load_spec(spec_path: str) -> dict:
+    spec = json.loads(Path(spec_path).read_text())
+    validate_spec(spec)
+    return spec
 
 
 def validate_spec(spec: dict) -> None:
@@ -505,6 +589,10 @@ def main() -> None:
     sync_parser.add_argument("repo")
     sync_parser.add_argument("ref")
     sync_parser.add_argument("dest")
+    smoke_parser = commands.add_parser(
+        "smoke", help="run every case once at a small scale, and estimate the duration"
+    )
+    smoke_parser.add_argument("spec")
     commands.add_parser("check", help="report power, CPU governor and load")
     run_parser = commands.add_parser("run", help="run the benchmarks in a spec")
     run_parser.add_argument("spec")
@@ -513,6 +601,8 @@ def main() -> None:
     try:
         if args.command == "sync":
             sync_source(args.repo, args.ref, args.dest)
+        elif args.command == "smoke":
+            smoke(args.spec)
         elif args.command == "check":
             check()
         else:

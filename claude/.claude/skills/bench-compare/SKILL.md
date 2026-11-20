@@ -138,11 +138,6 @@ so build the sides one after the other, and copy each side's artefacts out befor
    Every case runs on both engines, as two entries in the spec.
    Anything that is not a Python polars query is timed as the wall-clock time of the whole process.
 
-   Smoke-test each case once per side and engine at a scale of at most 10,000,
-   with the side's environment plus `BENCH_ENGINE`, `BENCH_SCALE`,
-   `BENCH_CHECK_MODULES` and `POLARS_LOG_METRICS=1` for the streaming engine.
-   This only checks that the case runs and loads each side's own build: it is not a benchmark, so never report its times.
-
 5. **Write `spec.json`.**
 
    ```json
@@ -175,7 +170,19 @@ so build the sides one after the other, and copy each side's artefacts out befor
    - `bench.py` fails a run if a module in `modules` was loaded from outside its prefix.
    - Use absolute paths everywhere: `~` is not expanded.
 
-6. **Check the machine, and stop at the ready banner.**
+6. **Smoke-test the cases.**
+   Run `python3 bench.py smoke ~/.cache/bench-compare/<repo>/spec.json`.
+   It runs each case once per side at a scale of at most 10,000,
+   which checks that the case runs and loads each side's own build.
+   From the time each process spends outside its timed runs (starting up, importing, building the input),
+   it estimates how long `bench.py run` will take, with the fewest and the most rounds.
+   The estimate assumes building the input at full scale costs about as much as at the smoke scale,
+   so it is too low for a case whose input is expensive to build.
+   This is not a benchmark: never report its times, only the estimate.
+
+   Done when every case passes.
+
+7. **Check the machine, and stop at the ready banner.**
    Run `python3 bench.py check`.
    It reports the power state, CPU governor, load and the busiest core, and warns when:
 
@@ -185,7 +192,7 @@ so build the sides one after the other, and copy each side's artefacts out befor
 
    Then send the user one message with:
    the two commits, the build profile, every case (its expression, input, engines and starting scale),
-   every warning from the check in full, and on the last line:
+   the estimated duration from the smoke test, every warning from the check in full, and on the last line:
 
    ```text
    ==== Benchmark is ready! ====
@@ -194,7 +201,7 @@ so build the sides one after the other, and copy each side's artefacts out befor
    Wait for the user's yes.
    If there were warnings, the user may want you to check again first.
 
-7. **Run.**
+8. **Run.**
    Run `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` in the background.
    Per case, it:
 
@@ -211,7 +218,7 @@ so build the sides one after the other, and copy each side's artefacts out befor
 
    If it fails, report the error, fix the case or spec, and ask again before rerunning.
 
-8. **Report.**
+9. **Report.**
    Copy the header line, table and notes that `bench.py run` prints, unchanged.
    The table gives median ± standard deviation over all runs of each side, and the change between the medians as (after - before) / before.
    The 95% CI column is the confidence interval of that change, and `n` gives the rounds × runs per process.
