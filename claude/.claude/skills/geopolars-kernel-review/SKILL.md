@@ -27,7 +27,8 @@ Leave the reading to the reviewers, so that your own context stays small.
    An expression with both a native and a GEOS kernel gets the reviewers of both kinds.
    Say which kind you picked and why, in one line.
 
-3. **Start a debug build** with `make install` in `~/geopolars`, in the background.
+3. **Start a debug build** with `make install` at the root of the checkout you are in, in the background.
+   The user has several checkouts of the repository, so never assume a fixed path.
    It goes through `uv sync`, which may need the network,
    so run it outside the sandbox (this asks the user).
    Do not use `make test`: it builds the same, but then runs the whole test suite too.
@@ -45,7 +46,7 @@ Leave the reading to the reviewers, so that your own context stays small.
    Spawn the ones that do not need the build at once, in one message.
    Spawn the others when the build has finished, and tell them whether it succeeded.
 
-   Brief each with the kernel path(s), the kind from step 2,
+   Brief each with the root of the checkout, the kernel path(s), the kind from step 2,
    the path of [`reviewers.md`](reviewers.md),
    and the sections it must follow (**Every reviewer** plus its own).
 

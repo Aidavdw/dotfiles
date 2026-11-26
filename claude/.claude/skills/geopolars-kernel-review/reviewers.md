@@ -4,7 +4,7 @@ Each reviewer follows **Every reviewer** plus its own section.
 
 ## Every reviewer
 
-- The repository is `~/geopolars`. Its `docs/source/development` folder holds the guides referred to below:
+- The repository is the checkout your brief names. Its `docs/source/development` folder holds the guides referred to below:
   `kernel-implementation-guide.md` (the *general* guide),
   `native-kernel-implementation-guide.md` (the *native* guide),
   and `geos-kernel-implementation-guide.md` (the *GEOS* guide).
@@ -143,7 +143,7 @@ If the kernel has a `new_ring_orientation` (or the legacy `ccw_outer`),
 fuzz test with Shapely to see if the operation always gives the standard GEOS orientation,
 as "Orientation of new rings" describes it.
 Report the inputs you tried, and any that broke the standard orientation.
-Run geopolars with `~/geopolars/.venv/bin/python`;
+Run geopolars with `.venv/bin/python` in that checkout;
 your brief says whether the build succeeded.
 
 ## Missing values and errors
@@ -163,7 +163,7 @@ A kernel that hand-rolls what a shared helper does is for **Helpers**.
 
 Read the code first.
 Whenever you suspect something is off, confirm it by running the expression on a small input
-with `~/geopolars/.venv/bin/python`,
+with `.venv/bin/python` in that checkout,
 and put the input and output in the evidence.
 Your brief says whether the build succeeded.
 Without a build, report from the code alone, and tag the finding **unverified (no build)**.

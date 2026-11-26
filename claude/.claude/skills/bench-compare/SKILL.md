@@ -16,6 +16,7 @@ Run `bench.py` with `python3`.
 - Every number comes from a release build of both sides. Never build or time a dev build.
 - Never start timing before the user has said yes to the ready banner.
   Other projects may be running benchmarks on this machine.
+  That yes still holds when you rerun after a fix that leaves the benchmark unchanged (see step 8).
 - Every number you report comes from `bench.py run`.
   Never report times from smoke tests, calibration, or anything you timed yourself.
   Never recompute, round differently, or reorder its table.
@@ -31,7 +32,7 @@ If cargo or maturin needs to download something, stop and ask before running tha
 ## Layout
 
 Everything for a repo lives in `~/.cache/bench-compare/<repo>/`, where `<repo>` is the repo directory's name.
-Nothing in it is ever deleted: the user cleans it up manually.
+Nothing in it is ever deleted, apart from `inputs/`: the user cleans it up manually.
 
 ```text
 <repo>/
@@ -39,6 +40,7 @@ Nothing in it is ever deleted: the user cleans it up manually.
   before/        src/ (the sources), wheels/, site/ (unpacked wheels), bin/
   after/         the same for the after side
   cases/         one script per case
+  inputs/        the cached input of each case, removed by a run that succeeds
   spec.json      what bench.py runs
 ```
 
@@ -112,23 +114,37 @@ so build the sides one after the other, and copy each side's artefacts out befor
    ```python
    import numpy as np
    import polars as pl
+   import pyarrow as pa
    from bench_harness import run_case
 
 
-   def build_query(scale: int) -> pl.LazyFrame:
-       values = np.random.default_rng(0).random(scale)
-       return pl.DataFrame({"x": values}).lazy().select(pl.col("x").sqrt())
+   def build_input(scale: int) -> pa.Table:
+       return pa.table({"x": np.random.default_rng(0).random(scale)})
 
 
-   run_case(build_query)
+   def build_query(table: pa.Table) -> pl.LazyFrame:
+       return pl.from_arrow(table).lazy().select(pl.col("x").sqrt())
+
+
+   run_case(build_query, build_input)
    ```
 
    - The plan is `df.lazy().select(<expr>)` and nothing else, unless the expression genuinely needs more.
-   - Build the input in memory, inside `build_query`, which is never timed.
-     Generate it from a seeded generator such as numpy's, never with polars functions:
-     those can differ between the sides, and both sides must get identical input.
+   - Build the input in `build_input`, which returns a pyarrow table, and is never timed.
+     Generate it from a seeded generator such as numpy's, with only numpy and pyarrow:
+     never with polars or the code under test, as those can differ between the sides,
+     and both sides must get identical input.
+   - `run_case` builds the input once per case and scale, and saves it in `inputs/`.
+     Every later process, on either side and engine, memory-maps it instead,
+     as building it usually takes far longer than the runs.
+     `build_query` turns it into the query, with each side's own code (e.g. `pl.from_arrow`, `.ext.to`).
+     A case without `build_input` passes `build_query` the scale, and builds its input in every process.
    - `scale` sets the input size (usually the number of rows).
      `bench.py` calibrates it on the before side, so that one execution takes 50 to 300 ms.
+     Start it where you expect one execution to take about 100 ms.
+     A fast kernel can need millions of rows,
+     as polars only spreads the work over all threads once the input is large enough.
+     The `*.results.json` files of earlier runs in `~/.cache/bench-compare/<repo>/` record the scale each case calibrated to.
    - Leave out IO, and helpers that do work while the plan is built, such as `gpl.from_geoparquet`.
    - `run_case` builds the query once, runs it once untimed, then times it `BENCH_RUNS` times (default 1).
      On the streaming engine it times execution only, without planning.
@@ -176,11 +192,14 @@ so build the sides one after the other, and copy each side's artefacts out befor
    which checks that the case runs and loads each side's own build.
    From the time each process spends outside its timed runs (starting up, importing, building the input),
    it estimates how long `bench.py run` will take, with the fewest and the most rounds.
-   The estimate assumes building the input at full scale costs about as much as at the smoke scale,
-   so it is too low for a case whose input is expensive to build.
+   The estimate assumes loading the input at full scale costs about as much as at the smoke scale,
+   so it is too low for a case that builds an expensive input in every process, without `build_input`.
    This is not a benchmark: never report its times, only the estimate.
+   It also warns when a case's starting scale is too small for calibration to start from,
+   with a scale to start from instead.
+   Raise the scale in the spec, and smoke-test again.
 
-   Done when every case passes.
+   Done when every case passes without a warning.
 
 7. **Check the machine, and stop at the ready banner.**
    Run `python3 bench.py check`.
@@ -202,13 +221,14 @@ so build the sides one after the other, and copy each side's artefacts out befor
    If there were warnings, the user may want you to check again first.
 
 8. **Run.**
-   Run `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` in the background.
-   Per case, it:
+   Run `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` in the background,
+   with its output in a log file (see below).
+   It starts with one discarded warm-up per side at a small scale, as the first process after a build pays for cold caches.
+   Then, per case, it:
 
    - calibrates the scale on the before side, timing one run per process;
-   - runs one discarded warm-up per side;
    - runs randomised blocks: each round runs both sides once, in random order, in fresh processes.
-     Each of those processes times 10 runs, as building the input usually costs far more than a run;
+     Each of those processes times 10 runs, as starting a process and loading the input still costs more than a run;
    - starts with 3 rounds, then adds one at a time until the change is conclusive, up to 6 rounds (30 to 60 runs per side).
      A wall-timed case gets one run per process, so it starts with 5 rounds and adds 5 at a time, up to 50.
      The change is conclusive once its 95% confidence interval lies inside ±5% (no change that matters),
@@ -216,13 +236,38 @@ so build the sides one after the other, and copy each side's artefacts out befor
      The interval comes from the ratio of after to before within each round, so drift that hits a whole round cancels out.
      Each side contributes the median of its process's runs, as the runs within one process are not independent samples.
 
-   If it fails, report the error, fix the case or spec, and ask again before rerunning.
+   After the case that takes it past 25%, 50% and 75% of the cases,
+   it prints a line starting with `PROGRESS`, with the time left at the pace so far.
+   To see these while it runs, send its output to a log file, never through a pipe such as `tail`,
+   which holds everything back until it ends:
+
+   ```bash
+   python3 bench.py run <spec.json> > <spec>.log 2>&1
+   ```
+
+   Then watch the log with the Monitor tool,
+   for `tail -n +1 -F <spec>.log | grep --line-buffered -E '^PROGRESS|^error:|Traceback'`,
+   with its longest timeout, and arm it again whenever it expires before the run ends.
+   Pass each `PROGRESS` line on to the user in one short sentence.
+   Stop the monitor once the run has finished, and read the report from the log.
+
+   If it fails, fix the cause, and decide whether the fix changes the benchmark the user said yes to:
+   its sides, its cases, or their input or engines.
+
+   - A fix that does not, such as a starting scale, a path, an import or a stale build,
+     is covered by the yes you have.
+     Run `bench.py check` again, and rerun straight away unless it warns about something the banner did not.
+     Tell the user what failed and what you changed.
+   - A fix that does needs a new ready banner, and a new yes.
 
 9. **Report.**
    Copy the header line, table and notes that `bench.py run` prints, unchanged.
    The table gives median ± standard deviation over all runs of each side, and the change between the medians as (after - before) / before.
    The 95% CI column is the confidence interval of that change, and `n` gives the rounds × runs per process.
    A `~` means the interval contains 0, so no change was detected.
+   The notes end with how long the run took, and how much of the time the case processes ran went to timed runs.
+   If that share is low (say under a third), mention that a case spends most of its time on setup,
+   such as a case that builds its input without `build_input`.
    If a row is marked ⚠, say plainly that it is still inconclusive at its maximum number of rounds:
    it can neither rule out a change of 5% or more, nor show that there is a change at all.
    Add at most a few sentences of interpretation, and keep it apart from the numbers.

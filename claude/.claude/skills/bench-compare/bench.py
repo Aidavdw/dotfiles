@@ -8,10 +8,12 @@ bench.py run <spec.json>
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import random
+import shutil
 import statistics
 import subprocess
 import sys
@@ -44,13 +46,21 @@ MIN_SECONDS = 0.05
 MAX_SECONDS = 0.3
 TARGET_SECONDS = 0.12
 MAX_CALIBRATION_STEPS = 10
-# A cold run, a timed run, and usually a step or two to reach the right scale.
-ESTIMATED_CALIBRATION_PROCESSES = 4
+# Calibration gives up once scaling up by `factor` makes a run less than `factor ** 0.2` times as slow,
+# as a fixed cost then dominates.
+# Growth well below linear but above this is fine:
+# at a small scale, polars spreads the work over more threads as the input grows.
+MIN_GROWTH_EXPONENT = 0.2
+# A timed run, and usually a step to reach the right scale.
+ESTIMATED_CALIBRATION_PROCESSES = 2
 
 SMOKE_SCALE = 10_000
 
 MAX_LOAD = 2.0
 MAX_CORE_BUSY = 0.5
+
+# How long the case processes ran, and how much of that was timed runs, for the report.
+PROCESS_SECONDS = {"total": 0.0, "timed": 0.0}
 
 
 class BenchError(Exception):
@@ -104,8 +114,12 @@ def smoke(spec_path: str) -> None:
     """Runs every case once per side at a small scale, and estimates how long `run` will take."""
     spec = load_spec(spec_path)
     low = high = 0.0
+    warnings = []
     for case in spec["cases"]:
-        overhead = max(smoke_overhead_seconds(spec, case, side) for side in SIDES)
+        smoked = {side: smoke_case(spec, case, side) for side in SIDES}
+        overhead = max(overhead for overhead, _ in smoked.values())
+        if warning := starting_scale_warning(case, smoked["before"][1]):
+            warnings.append(warning)
         if case_timing(case) == "wall":
             log(f"ok: {case['name']} (wall-timed), {overhead:.2g} s per process")
         else:
@@ -119,22 +133,51 @@ def smoke(spec_path: str) -> None:
     print(
         f"Estimated duration: {format_rough_duration(low)} to {format_rough_duration(high)}"
     )
+    for warning in warnings:
+        print(f"WARNING: {warning}")
 
 
-def smoke_overhead_seconds(spec: dict, case: dict, side: str) -> float:
-    """Runs `case` once at a small scale, and returns the process's time outside the timed run.
+def smoke_case(spec: dict, case: dict, side: str) -> tuple[float, float]:
+    """Runs `case` once at a small scale.
+    Returns the process's time outside the timed run, and the time of the run itself.
 
-    For a wall-timed case, that is the whole process.
+    For a wall-timed case, both are the whole process.
     """
-    scale = case.get("scale")
-    if scale is not None:
-        scale = min(scale, SMOKE_SCALE)
     start = time.perf_counter()
-    printed = run_once(spec, case, side, scale, runs=1)
+    printed = run_once(spec, case, side, smoke_scale(case), runs=1)
     seconds = time.perf_counter() - start
     if case_timing(case) == "wall":
-        return seconds
-    return seconds - sum(printed)
+        return seconds, seconds
+    [run_seconds] = printed
+    return seconds - run_seconds, run_seconds
+
+
+def smoke_scale(case: dict) -> int | None:
+    scale = case.get("scale")
+    return None if scale is None else min(scale, SMOKE_SCALE)
+
+
+def starting_scale_warning(case: dict, smoke_seconds: float) -> str | None:
+    """Warns when even the most a run at the starting scale can take is below `MIN_SECONDS`.
+
+    That most is the smoke run scaled up linearly,
+    as the time grows no faster than the scale at a small scale.
+    """
+    scale = case.get("scale")
+    if scale is None:
+        return None
+    at_most = smoke_seconds * scale / smoke_scale(case)
+    if at_most >= MIN_SECONDS:
+        return None
+    suggested = round(scale * TARGET_SECONDS / max(at_most, 1e-9))
+    return (
+        f"{case['name']} ({case.get('engine', 'wall-timed')}):"
+        f" the starting scale {scale:,} looks too small."
+        f" At {smoke_scale(case):,}, one run took {smoke_seconds:.2g} s,"
+        f" so at {scale:,} it takes at most about {at_most:.2g} s,"
+        f" below the {MIN_SECONDS} s that calibration aims for."
+        f" Start at {suggested:,} or more."
+    )
 
 
 def estimated_case_seconds(case: dict, overhead: float) -> tuple[float, float]:
@@ -157,7 +200,7 @@ def estimated_case_seconds(case: dict, overhead: float) -> tuple[float, float]:
         round_process = overhead + (1 + RUNS_PER_PROCESS) * TARGET_SECONDS
 
     calibration = ESTIMATED_CALIBRATION_PROCESSES if calibrated else 0
-    before_rounds = (calibration + len(SIDES)) * single_run_process
+    before_rounds = calibration * single_run_process
     low, high = (
         before_rounds + rounds * len(SIDES) * round_process
         for rounds in (limits.minimum, limits.maximum)
@@ -269,20 +312,80 @@ def run(spec_path: str) -> None:
     for warning in warnings:
         log(f"WARNING: {warning}")
 
-    results = [bench_case(spec, case, rng) for case in spec["cases"]]
+    cases = spec["cases"]
+    started = time.monotonic()
+    # The first process after a build pays for cold caches, whichever case it runs.
+    for side in SIDES:
+        run_once(spec, cases[0], side, smoke_scale(cases[0]), runs=1)
+    results = []
+    for case in cases:
+        results.append(bench_case(spec, case, rng))
+        if progress := progress_line(
+            len(results), len(cases), time.monotonic() - started
+        ):
+            print(progress, flush=True)
+    elapsed = time.monotonic() - started
+    # A failed run keeps its inputs, so that its rerun can use them.
+    shutil.rmtree(spec["inputs"], ignore_errors=True)
     results_path = Path(spec_path).with_suffix(".results.json")
     results_path.write_text(
         json.dumps(
-            {"spec": spec, "seed": seed, "state": state, "results": results}, indent=1
+            {
+                "spec": spec,
+                "seed": seed,
+                "state": state,
+                "elapsed": elapsed,
+                "process_seconds": PROCESS_SECONDS,
+                "results": results,
+            },
+            indent=1,
         )
     )
-    print(report(spec, seed, state, warnings, results, results_path))
+    print(report(spec, seed, state, warnings, results, results_path, elapsed))
+
+
+def progress_line(done: int, total: int, elapsed: float) -> str | None:
+    """A line for the highest quarter that finishing case `done` passes, if it passes one.
+
+    The time left assumes the remaining cases take as long as the finished ones did on average.
+    The last case gets no line, as the report follows straight away.
+    """
+    if done == total:
+        return None
+    passed = [
+        quarter
+        for quarter in (25, 50, 75)
+        if (done - 1) * 100 < quarter * total <= done * 100
+    ]
+    if not passed:
+        return None
+    left = elapsed / done * (total - done)
+    return (
+        f"PROGRESS {passed[-1]}%: {done} of {total} cases done after {format_rough_duration(elapsed)},"
+        f" about {format_rough_duration(left)} left"
+    )
 
 
 def load_spec(spec_path: str) -> dict:
     spec = json.loads(Path(spec_path).read_text())
     validate_spec(spec)
+    spec.setdefault("inputs", str(Path(spec_path).parent / "inputs"))
     return spec
+
+
+def input_path(spec: dict, case: dict, scale: int) -> Path:
+    """Where `bench_harness` keeps the input of `case` at `scale`.
+
+    Both sides and both engines share it, as the input only depends on the command line.
+    """
+    key = json.dumps([case["argv"], case.get("env", {})], sort_keys=True)
+    digest = hashlib.sha1(key.encode()).hexdigest()[:12]
+    return Path(spec["inputs"]) / f"{digest}-{scale}.arrow"
+
+
+def remove_inputs(spec: dict, case: dict, scales: set[int]) -> None:
+    for scale in scales:
+        input_path(spec, case, scale).unlink(missing_ok=True)
 
 
 def validate_spec(spec: dict) -> None:
@@ -315,9 +418,6 @@ def bench_case(spec: dict, case: dict, rng: random.Random) -> dict:
     # The times of each process, per side.
     times = {side: [] for side in SIDES}
 
-    for side in rng.sample(SIDES, 2):
-        run_once(spec, case, side, scale, runs=1)
-
     def run_rounds(count: int) -> None:
         for _ in range(count):
             for side in rng.sample(SIDES, 2):
@@ -346,13 +446,25 @@ def calibrate_scale(spec: dict, case: dict) -> int | None:
     """Finds a scale at which one run on the before side takes `MIN_SECONDS` to `MAX_SECONDS`.
 
     Returns `None` for a case without a scale, which then runs as it is.
+    Only the input of the scale it finds is kept.
     """
     scale = case.get("scale")
     if scale is None:
         return None
+    tried = set()
+    try:
+        found = calibrate_scale_internal(spec, case, scale, tried)
+    except BenchError:
+        remove_inputs(spec, case, tried)
+        raise
+    remove_inputs(spec, case, tried - {found})
+    return found
 
-    # The first run after a build pays for cold caches.
-    run_once(spec, case, "before", scale, runs=1)
+
+def calibrate_scale_internal(
+    spec: dict, case: dict, scale: int, tried: set[int]
+) -> int:
+    tried.add(scale)
     [seconds] = run_once(spec, case, "before", scale, runs=1)
     for _ in range(MAX_CALIBRATION_STEPS):
         if MIN_SECONDS <= seconds <= MAX_SECONDS:
@@ -362,9 +474,11 @@ def calibrate_scale(spec: dict, case: dict) -> int | None:
         new_scale = max(1, round(scale * factor))
         if new_scale == scale:
             break
+        tried.add(new_scale)
         [new_seconds] = run_once(spec, case, "before", new_scale, runs=1)
+        log(f"   calibrating: scale {new_scale:,} took {new_seconds:.3g} s")
         # Stops before scaling up without end when a fixed cost dominates.
-        if factor >= 3 and new_seconds < seconds * factor / 3:
+        if factor >= 3 and new_seconds < seconds * factor**MIN_GROWTH_EXPONENT:
             raise BenchError(
                 f"{case['name']}: the time barely grows with the scale"
                 f" ({scale:,} took {seconds:.3g} s, {new_scale:,} took {new_seconds:.3g} s)"
@@ -392,6 +506,7 @@ def run_once(
     )
     if scale is not None:
         env["BENCH_SCALE"] = str(scale)
+        env["BENCH_INPUT_PATH"] = str(input_path(spec, case, scale))
     env["BENCH_RUNS"] = str(runs)
     if engine := case.get("engine"):
         env["BENCH_ENGINE"] = engine
@@ -407,7 +522,9 @@ def run_once(
         raise BenchError(
             f"{case['name']} ({side}) exited with {result.returncode}:\n{result.stderr[-4000:]}"
         )
+    PROCESS_SECONDS["total"] += wall_seconds
     if case_timing(case) == "wall":
+        PROCESS_SECONDS["timed"] += wall_seconds
         return [wall_seconds]
 
     check_loaded_modules(result.stdout, modules, f"{case['name']} ({side})")
@@ -418,7 +535,9 @@ def run_once(
         raise BenchError(
             f"{case['name']} ({side}) printed {len(printed)} BENCH_SECONDS lines, not {runs}"
         )
-    return [float(line.removeprefix("BENCH_SECONDS=")) for line in printed]
+    seconds = [float(line.removeprefix("BENCH_SECONDS=")) for line in printed]
+    PROCESS_SECONDS["timed"] += sum(seconds)
+    return seconds
 
 
 def substitute(arg: str, variables: dict[str, str]) -> str:
@@ -505,6 +624,7 @@ def report(
     warnings: list[str],
     results: list[dict],
     results_path: Path,
+    elapsed: float,
 ) -> str:
     before = spec["sides"]["before"]["commit"]
     after = spec["sides"]["after"]["commit"]
@@ -553,6 +673,11 @@ def report(
         )
     for warning in warnings:
         lines.append(f"Warning at the start: {warning}")
+    timed_share = PROCESS_SECONDS["timed"] / max(PROCESS_SECONDS["total"], 1e-9)
+    lines.append(
+        f"Took {format_rough_duration(elapsed)}."
+        f" The timed runs were {timed_share:.0%} of the time the case processes ran."
+    )
     lines.append(f"Raw times: `{results_path}`")
     return "\n".join(lines)
 
