@@ -9,7 +9,7 @@ Review the PR in the checkout and decide whether the user should approve it. The
 
 ## Guardrails
 
-- The checkout belongs to the user. Leave `HEAD`, the branch and the index exactly as they are: no `add`, `commit`, `reset`, `switch` or `stash`. The only files you write are reproducers (step 5), diagrams (step 4, outside the repo), and fixes when the user asks for them, always unstaged.
+- The checkout belongs to the user. Leave `HEAD`, the branch and the index exactly as they are: no `add`, `commit`, `reset`, `switch` or `stash`. The only files you write in the repo are fixes and reproducers the user asks to keep, always unstaged. Reproducers (step 5) and diagrams (step 4) live in the scratchpad directory, so the user has nothing to clean up when they dismiss a finding.
 
 ## Steps
 
@@ -29,14 +29,14 @@ Review the PR in the checkout and decide whether the user should approve it. The
 
    Done when every hunk in scope is explained in step 2, listed here, or plainly routine.
 
-3.1 **Find a place to put reproducer test in.** This should be runnable by the test suite, but it should not be included in the version history by default. Create a new file with the current date and time (hour+minute), and make sure it is ignored by putting it in the git exclude. Pass this file on to the reviewers too.
+3.1 **Pick where reproducers go.** Write them to a file in the scratchpad directory, named after the current date and time (hour+minute), never into the repo. Pick the spot in the test suite it would run from (an integration test directory, a test module next to the existing ones) so that it can use the suite's fixtures and helpers. Pass both paths on to the reviewers.
 
 4. **Send the reviewers.** Spawn the reviewers of [`reviewers.md`](reviewers.md) in one message, in the background: four subagents (correctness, tests, architecture, comments), or two when the scoped diff is under about 150 lines (correctness with tests, architecture with comments). Brief each with the explanation and attention list from steps 2–3, the diff command, the scoped file list, and the path of `reviewers.md` with the sections it must follow.
 
    Then post steps 2–3 to the user, who reads them while the subagents run.
 
 5. **Verify every finding** yourself, in sequence; reviewers write no files, since parallel builds and compute planes collide.
-   - **Bugs need a reproducer that goes red** on the PR's code.
+   - **Bugs need a reproducer that goes red** on the PR's code. To run it, copy the scratchpad file to the spot picked in step 3.1, run it, and delete the copy straight after, also when the run fails; edits go to the scratchpad file.
      - if a reproducer that passes refutes its finding: drop both. Keep an unreproduced finding only when the code leaves no doubt, and label it unreproduced.
    - **Introduced or pre-existing**: check whether the faulty code is in the diff. A bug the PR moves or exposes is still reported, labelled pre-existing.
    - Drop findings that fail the verdict bar above.
@@ -45,4 +45,4 @@ Review the PR in the checkout and decide whether the user should approve it. The
 
 6. **Report the verdict.** Lead with *approve*, *approve with comments* or *request changes*, and one sentence why. Then the findings, numbered so the user can pick them ("fix 1 and 3"), in the order you would want them solved. For each: severity (blocker, should fix, question), `file:line`, what goes wrong in plain words, the reproducer's path and what it showed, and the fix in a sentence. Then a short judgment of the architecture and of comment clarity, also when they are fine. End with what was not checked (tests not run, files outside the scope).
 
-7. **Fix what the user picks.** After each finding you finish implementing, give a one-line commit message for the fix in a code block, with no body. Then end your reply with the findings still unaddressed: one line each, with its number from step 6, severity and a few words on what goes wrong. Never renumber: the numbers from step 6 stay fixed for the rest of the conversation, so the list can have gaps (e.g. 2, 4, 5 after fixing 1 and 3). Leave out the ones fixed or dismissed so far; say so when none are left.
+7. **Fix what the user picks.** Add a reproducer to the repo only when the user asks for it, as a regular test in the style of its neighbours. After each finding you finish implementing, give a one-line commit message for the fix in a code block, with no body. Then end your reply with the findings still unaddressed: one line each, with its number from step 6, severity and a few words on what goes wrong. Never renumber: the numbers from step 6 stay fixed for the rest of the conversation, so the list can have gaps (e.g. 2, 4, 5 after fixing 1 and 3). Leave out the ones fixed or dismissed so far; say so when none are left.

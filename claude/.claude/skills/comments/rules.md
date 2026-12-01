@@ -403,6 +403,14 @@ If the information in the central place clearly affects (almost) all functionali
 then you don't have to explicitly link it.
 Consider it a 'you must know this to read this module at all' in such a case.
 
+#### A table is the source of truth
+
+If a comment or doc comment has a table, the table is the source of truth **[C6, weight 3]**.
+Text around the table does not repeat what the table already says.
+A fact that fits in the table goes in it, even if that needs a new row or column,
+rather than only being written out in the text.
+The text only adds what the table cannot hold, such as why its values are what they are.
+
 ### Put descriptions close to the action
 
 If a specific function is implemented in a certain way for e.g. performance reasons,

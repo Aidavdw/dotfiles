@@ -1,10 +1,12 @@
 ---
 name: bench-compare
-description: "Benchmark a change before and after: release builds of both sides, randomised interleaved runs, and a report of the medians ± standard deviation and the change between them. Use whenever performance numbers comparing two commits are needed."
-argument-hint: "[target: a commit, a branch, or <a>..<b>] [what to benchmark] (default: the current branch, cases proposed from the diff)"
+description: "Benchmark a change before and after: release builds of both sides, randomised interleaved runs, and a report of the medians ± standard deviation and the change between them. Use whenever performance numbers comparing two commits, or a commit and uncommitted changes, are needed."
+argument-hint: "[target: a commit, a branch, <a>..<b>, or worktree] [what to benchmark] (default: the current branch, cases proposed from the diff)"
+disable-model-invocation: true
 ---
 
-Compare the performance of two commits.
+Compare the performance of two commits,
+or of a commit and the uncommitted changes in the working tree.
 Build both in release mode, prepare the benchmark cases, and stop at the ready banner.
 Only after the user says yes, run `bench.py`, which does all timing and statistics, and report its numbers.
 
@@ -42,6 +44,7 @@ Nothing in it is ever deleted, apart from `inputs/`: the user cleans it up manua
   cases/         one script per case
   inputs/        the cached input of each case, removed by a run that succeeds
   spec.json      what bench.py runs
+  uncommitted/   the spec, results and log of each run of uncommitted changes, until they are committed
 ```
 
 The shared target dir builds the dependencies once.
@@ -52,24 +55,42 @@ so build the sides one after the other, and copy each side's artefacts out befor
 ## Steps
 
 1. **Settle the two sides.**
+   First run `python3 bench.py adopt ~/.cache/bench-compare/<repo>`, which files away earlier runs of uncommitted changes
+   that have since been committed (see step 10).
+
    The argument is one of:
 
    - `<commit>`: before is `<commit>^`, after is `<commit>`;
    - `<branch>`: before is `git merge-base master <branch>` (or `main`, whichever exists), after is the branch tip;
    - `<a>..<b>`: before is `<a>`, after is `<b>`;
+   - `worktree`: before is `HEAD`, after is the working tree, uncommitted changes included;
+   - `<a>..worktree`: before is `<a>`, after is the working tree;
    - nothing: as `<branch>`, for the current branch.
 
    If the argument could mean several of these (e.g. a branch name that is also a hash prefix), ask.
-   Stop and tell the user if `git status --porcelain --untracked-files=no` shows uncommitted changes:
-   they are not part of either side, and you must not guess whether they were meant to be.
-   Stop if both sides resolve to the same commit.
+   If `git status --porcelain --untracked-files=no` shows uncommitted changes and the after side is not the working tree,
+   stop and ask whether they were meant to be benchmarked, offering `worktree` and `<merge-base>..worktree`:
+   you must not guess.
+   Stop if both sides resolve to the same commit,
+   or if the after side is the working tree without uncommitted changes.
 
-   Done when both sides are full commit hashes.
+   The working tree side takes the tracked files as they are, and leaves untracked files out.
+   If `git ls-files --others --exclude-standard` lists any that look like part of the change
+   (such as a new source file, but not the sandbox's dotfiles), ask which ones to include.
+
+   Done when the before side is a full commit hash, and the after side is one too or the working tree.
 
 2. **Copy the sources.**
    For each side, run `python3 bench.py sync <repo path> <commit> ~/.cache/bench-compare/<repo>/<side>/src`.
    It prints the commit hash, and leaves the modification times of unchanged files alone,
    so the next build is incremental.
+
+   For the working tree, pass `worktree` as the commit, and `--include <path>` for each untracked file to include.
+   It prints the side's `uncommitted` entry for the spec instead:
+   the repo, `HEAD`, the time, and a fingerprint of the files it copied.
+   The working tree side still lives in `after/`, so that benchmarking the same code once it is committed rebuilds nothing.
+   Sync it right before building it, and do not touch the repo afterwards,
+   so that the build matches the fingerprint.
 
 3. **Build both sides in release mode, one after the other.**
    Run builds in the background, as a polars build can take a long time.
@@ -185,6 +206,9 @@ so build the sides one after the other, and copy each side's artefacts out befor
      Pick its input so it takes at least 50 ms anyway.
    - `bench.py` fails a run if a module in `modules` was loaded from outside its prefix.
    - Use absolute paths everywhere: `~` is not expanded.
+   - If the after side is the working tree, its `commit` is replaced by `"uncommitted": <what sync printed>`,
+     and the spec goes in `uncommitted/` (e.g. `uncommitted/spec-<topic>.json`), with its log next to it.
+     `bench.py run` then writes the results there too.
 
 6. **Smoke-test the cases.**
    Run `python3 bench.py smoke ~/.cache/bench-compare/<repo>/spec.json`.
@@ -210,7 +234,7 @@ so build the sides one after the other, and copy each side's artefacts out befor
    - one core was more than 50% busy over a second (the sandbox hides other processes, so this stands in for a busy process).
 
    Then send the user one message with:
-   the two commits, the build profile, every case (its expression, input, engines and starting scale),
+   the two sides (a commit hash, or the working tree on `HEAD`), the build profile, every case (its expression, input, engines and starting scale),
    the estimated duration from the smoke test, every warning from the check in full, and on the last line:
 
    ```text
@@ -271,3 +295,14 @@ so build the sides one after the other, and copy each side's artefacts out befor
    If a row is marked ⚠, say plainly that it is still inconclusive at its maximum number of rounds:
    it can neither rule out a change of 5% or more, nor show that there is a change at all.
    Add at most a few sentences of interpretation, and keep it apart from the numbers.
+
+10. **File away a run of uncommitted changes.**
+    Only if the after side was the working tree:
+    from the report on, every time the user writes again in this conversation,
+    first run `python3 bench.py adopt ~/.cache/bench-compare/<repo>`, until it reports the run as adopted.
+    It looks for a commit made after the sync that holds exactly the files that were benchmarked.
+    If it finds one, it moves the run's spec, results and log up into `~/.cache/bench-compare/<repo>/`,
+    with that commit in place of the `uncommitted` entry,
+    and with the commit's short hash in the file names if their names are taken.
+    If the code was edited again before it was committed, no commit matches, and the run stays in `uncommitted/`.
+    Mention it in one sentence when a run gets adopted, and say nothing while it is still pending.

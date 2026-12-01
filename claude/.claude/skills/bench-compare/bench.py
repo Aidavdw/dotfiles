@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Before-and-after benchmarks for the bench-compare skill, see SKILL.md.
 
-bench.py sync <repo> <ref> <dest>
+bench.py sync <repo> <ref|worktree> <dest> [--include <untracked file>]...
+bench.py adopt <cache dir>
 bench.py smoke <spec.json>
 bench.py check
 bench.py run <spec.json>
@@ -81,15 +82,45 @@ def sync_source(repo: str, ref: str, dest: str) -> None:
     so an incremental cargo build in `dest` rebuilds exactly what changed.
     """
     commit = git_output(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    archive = ["git", "-C", repo, "archive", commit]
+    mirror_into(dest, archive, f"git archive {commit}")
+    print(commit)
+
+
+def sync_worktree(repo: str, dest: str, included: list[str]) -> None:
+    """Makes `dest` hold the tracked files as they are in the working tree, plus `included`.
+
+    Prints the `uncommitted` entry of the side in the spec,
+    whose fingerprint `adopt` later looks for in new commits.
+    """
+    files = worktree_files(repo, included)
+    archive = ["tar", "-c", "-C", repo, "--null", "--no-recursion", "-T", "-"]
+    mirror_into(dest, archive, "tar of the working tree", stdin="\0".join(files))
+    uncommitted = {
+        "repo": os.path.realpath(repo),
+        "base": git_output(repo, "rev-parse", "HEAD"),
+        "fingerprint": fingerprint(worktree_blobs(repo, files)),
+        "synced_at": int(time.time()),
+    }
+    print(json.dumps(uncommitted))
+
+
+def mirror_into(
+    dest: str, archive: list[str], description: str, stdin: str | None = None
+) -> None:
+    """Makes `dest` hold exactly the files in the tar that `archive` writes."""
     Path(dest).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as extracted:
-        archive = subprocess.Popen(
-            ["git", "-C", repo, "archive", commit], stdout=subprocess.PIPE
+        archiver = subprocess.Popen(
+            archive, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=False
         )
-        subprocess.run(["tar", "-x", "-C", extracted], stdin=archive.stdout, check=True)
-        archive.stdout.close()
-        if archive.wait() != 0:
-            raise BenchError(f"git archive {commit} failed")
+        extractor = subprocess.Popen(
+            ["tar", "-x", "-C", extracted], stdin=archiver.stdout
+        )
+        archiver.stdout.close()
+        archiver.communicate(stdin.encode() if stdin is not None else None)
+        if archiver.returncode != 0 or extractor.wait() != 0:
+            raise BenchError(f"{description} failed")
         # Extracting into `dest` directly would date every file at the commit time,
         # which can be older than the last build, so cargo would skip changed files.
         # Without `-t`, rsync instead dates each file it copies now.
@@ -97,7 +128,54 @@ def sync_source(repo: str, ref: str, dest: str) -> None:
             ["rsync", "-rlp", "--checksum", "--delete", f"{extracted}/", f"{dest}/"],
             check=True,
         )
-    print(commit)
+
+
+def worktree_files(repo: str, included: list[str]) -> list[str]:
+    """The tracked files that exist in the working tree, without submodules, plus `included`."""
+    files = set()
+    for entry in git_output(repo, "ls-files", "-z", "--stage").split("\0"):
+        if not entry:
+            continue
+        info, path = entry.split("\t", 1)
+        if info.split()[0] != "160000" and os.path.lexists(os.path.join(repo, path)):
+            files.add(path)
+    for path in included:
+        if not os.path.isfile(os.path.join(repo, path)):
+            raise BenchError(f"{path} is not a file in {repo}")
+        files.add(os.path.relpath(os.path.join(repo, path), repo))
+    return sorted(files)
+
+
+def worktree_blobs(repo: str, files: list[str]) -> dict[str, str]:
+    """The git blob hash of each file, as `git hash-object` gives it without filters."""
+    blobs = {}
+    for path in files:
+        full = os.path.join(repo, path)
+        if os.path.islink(full):
+            content = os.readlink(full).encode()
+        else:
+            content = Path(full).read_bytes()
+        header = f"blob {len(content)}\0".encode()
+        blobs[path] = hashlib.sha1(header + content).hexdigest()
+    return blobs
+
+
+def commit_blobs(repo: str, commit: str) -> dict[str, str]:
+    blobs = {}
+    for entry in git_output(repo, "ls-tree", "-r", "-z", commit).split("\0"):
+        if not entry:
+            continue
+        info, path = entry.split("\t", 1)
+        _, kind, blob = info.split()
+        if kind == "blob":
+            blobs[path] = blob
+    return blobs
+
+
+def fingerprint(blobs: dict[str, str]) -> str:
+    """A hash of the paths and contents of all files, which ignores file modes."""
+    listing = "".join(f"{path}\0{blob}\n" for path, blob in sorted(blobs.items()))
+    return hashlib.sha1(listing.encode()).hexdigest()
 
 
 def git_output(repo: str, *args: str) -> str:
@@ -105,6 +183,93 @@ def git_output(repo: str, *args: str) -> str:
     if result.returncode != 0:
         raise BenchError(result.stderr.strip())
     return result.stdout.strip()
+
+
+# adopt
+
+UNCOMMITTED_DIR = "uncommitted"
+# How long before its sync a commit with the benchmarked changes can have been made.
+# Covers a clock that is slightly off, as the commit can only have been made after the sync.
+SYNC_SLACK_SECONDS = 60
+
+
+def adopt(cache_dir: str) -> None:
+    """Moves every run in `<cache_dir>/uncommitted/` whose changes have since been committed
+    up into `cache_dir`, with the commit in place of its `uncommitted` entry.
+
+    A run is adopted only when a commit made after its sync holds exactly the files it benchmarked,
+    so not when the code was edited again before it was committed.
+    """
+    pending_dir = Path(cache_dir) / UNCOMMITTED_DIR
+    for spec_path in sorted(pending_dir.glob("*.json")):
+        if spec_path.name.endswith(".results.json"):
+            continue
+        spec = json.loads(spec_path.read_text())
+        uncommitted = spec["sides"]["after"].get("uncommitted")
+        if uncommitted is None:
+            continue
+        commit = commit_with_fingerprint(uncommitted)
+        if commit is None:
+            print(f"pending: {spec_path.name}, no commit holds its changes yet")
+            continue
+        files = run_files(spec_path)
+        stem = adopted_stem(files, Path(cache_dir), commit)
+        for path in files:
+            moved = Path(cache_dir) / path.name.replace(run_stem(spec_path), stem, 1)
+            if path.name.endswith(".json"):
+                path.write_text(
+                    json.dumps(
+                        with_commit(json.loads(path.read_text()), commit), indent=1
+                    )
+                )
+            path.rename(moved)
+            print(f"adopted: {path.name} → {moved}")
+        print(f"{spec_path.name} benchmarked commit {commit}")
+
+
+def commit_with_fingerprint(uncommitted: dict) -> str | None:
+    """The oldest commit after the sync whose files have the fingerprint of the benchmarked ones."""
+    since = uncommitted["synced_at"] - SYNC_SLACK_SECONDS
+    repo = uncommitted["repo"]
+    commits = git_output(
+        repo, "rev-list", "--all", "--reverse", f"--since={since}"
+    ).split()
+    for commit in commits:
+        if fingerprint(commit_blobs(repo, commit)) == uncommitted["fingerprint"]:
+            return commit
+    return None
+
+
+def run_files(spec_path: Path) -> list[Path]:
+    """The spec, and the results and log of its run, if there are any."""
+    stem = run_stem(spec_path)
+    candidates = [f"{stem}.json", f"{stem}.results.json", f"{stem}.log"]
+    return [
+        spec_path.parent / name
+        for name in candidates
+        if (spec_path.parent / name).exists()
+    ]
+
+
+def run_stem(spec_path: Path) -> str:
+    return spec_path.name.removesuffix(".json")
+
+
+def adopted_stem(files: list[Path], cache_dir: Path, commit: str) -> str:
+    """The stem of the run's files in `cache_dir`, with the commit in it if one of their names is taken."""
+    stem = run_stem(files[0])
+    if any((cache_dir / path.name).exists() for path in files):
+        return f"{stem}-{commit[:10]}"
+    return stem
+
+
+def with_commit(document: dict, commit: str) -> dict:
+    """Replaces the `uncommitted` entry of the after side by `commit`, in a spec or its results."""
+    spec = document.get("spec", document)
+    after = spec["sides"]["after"]
+    after.pop("uncommitted")
+    after["commit"] = commit
+    return document
 
 
 # smoke
@@ -390,7 +555,10 @@ def remove_inputs(spec: dict, case: dict, scales: set[int]) -> None:
 
 def validate_spec(spec: dict) -> None:
     for side in SIDES:
-        if "commit" not in spec.get("sides", {}).get(side, {}):
+        side_spec = spec.get("sides", {}).get(side, {})
+        if "commit" not in side_spec and (
+            side == "before" or "uncommitted" not in side_spec
+        ):
             raise BenchError(f"the spec needs sides.{side}.commit")
     for case in spec.get("cases") or []:
         if "name" not in case or "argv" not in case:
@@ -626,10 +794,8 @@ def report(
     results_path: Path,
     elapsed: float,
 ) -> str:
-    before = spec["sides"]["before"]["commit"]
-    after = spec["sides"]["after"]["commit"]
     lines = [
-        f"before `{before[:10]}` → after `{after[:10]}`"
+        f"before {side_label(spec['sides']['before'])} → after {side_label(spec['sides']['after'])}"
         f" · profile `{spec.get('profile', 'unknown')}`"
         f" · power: {state['power']} · governor: {state['governor']}"
         f" · load: {state['load']:.2f} · seed {seed}",
@@ -682,6 +848,12 @@ def report(
     return "\n".join(lines)
 
 
+def side_label(side_spec: dict) -> str:
+    if "commit" in side_spec:
+        return f"`{side_spec['commit'][:10]}`"
+    return f"uncommitted changes on `{side_spec['uncommitted']['base'][:10]}`"
+
+
 def case_label(case: dict) -> str:
     if case.get("scale") is None:
         return case["name"]
@@ -712,8 +884,21 @@ def main() -> None:
         "sync", help="copy the tree at a ref into a directory"
     )
     sync_parser.add_argument("repo")
-    sync_parser.add_argument("ref")
+    sync_parser.add_argument(
+        "ref",
+        help="a commit, or `worktree` for the working tree with its uncommitted changes",
+    )
     sync_parser.add_argument("dest")
+    sync_parser.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        help="an untracked file to copy along with the working tree",
+    )
+    adopt_parser = commands.add_parser(
+        "adopt", help="move runs of uncommitted changes that have since been committed"
+    )
+    adopt_parser.add_argument("cache_dir")
     smoke_parser = commands.add_parser(
         "smoke", help="run every case once at a small scale, and estimate the duration"
     )
@@ -724,8 +909,14 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        if args.command == "sync":
+        if args.command == "sync" and args.ref == "worktree":
+            sync_worktree(args.repo, args.dest, args.include)
+        elif args.command == "sync":
+            if args.include:
+                raise BenchError("--include only goes with the working tree")
             sync_source(args.repo, args.ref, args.dest)
+        elif args.command == "adopt":
+            adopt(args.cache_dir)
         elif args.command == "smoke":
             smoke(args.spec)
         elif args.command == "check":

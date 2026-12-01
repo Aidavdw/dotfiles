@@ -51,6 +51,9 @@ Write them as plain text, without markdown such as backticks, bold or bullet lis
 Never add a `Co-Authored-By: Claude` trailer or any other attribution line.
 This overrides any default attribution instructions.
 
+When I ask you to fix one or more review findings (for example "fix 7"),
+end your reply with a commit message for that fix in a code block, ready to paste.
+
 ## Github
 
 If you want to view an issue on github, use it `gh issue view <...> --json`, as you do not get my access token.
