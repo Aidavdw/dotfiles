@@ -2,7 +2,11 @@
 
 ## Performance
 
-This is a performance-sensitive codebase. After refactoring any validity/repair kernel or shared constructor, run the relevant benchmarks before and after, and report the % change per case (clean vs dirty/NaN data, in-memory vs streaming). Treat any regression over ~5% as something to fix or explicitly flag.
+This is a performance-sensitive codebase, but never run benchmarks or start the bench-compare skill yourself.
+When you change a hot loop (e.g. a validity/repair kernel or shared constructor),
+end your reply with just this line:
+
+⚠️ hot loop changed, run bench to check performance
 
 ## API conventions
 

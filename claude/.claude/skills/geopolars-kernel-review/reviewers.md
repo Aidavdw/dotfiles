@@ -4,7 +4,7 @@ Each reviewer follows **Every reviewer** plus its own section.
 
 ## Every reviewer
 
-- The repository is the checkout your brief names. Its `docs/source/development` folder holds the guides referred to below:
+- The repository is the checkout your brief names. Its `docs/source/geo/development` folder holds the guides referred to below:
   `kernel-implementation-guide.md` (the *general* guide),
   `native-kernel-implementation-guide.md` (the *native* guide),
   and `geos-kernel-implementation-guide.md` (the *GEOS* guide).
@@ -129,7 +129,7 @@ A fix that moves a helper names its destination and every caller that changes.
 You own: `common_arguments.rst`, and the GEOS guide's "Orientation of new rings".
 
 Follow the kernel's arguments up through the plugin layer to the Python API
-(see `docs/source/development/typical-expression-flow.md`), and review them there.
+(see `docs/source/geo/development/typical-expression-flow.md`), and review them there.
 Check that the right arguments are there, with their common names,
 and that every argument "Arguments that come together" asks for is there too.
 An argument marked *Legacy* should not be used in new code.
@@ -155,8 +155,8 @@ You own:
 - GEOS guide: "Trivial rows never reach GEOS", and "Coordinate checks and GEOS errors".
 
 Besides the guides, what an expression should give is in `common_arguments.rst`,
-the validity table in `docs/source/user-guide/geo/concepts/validity.md`,
-and `docs/source/development/tier-per-expression.md`.
+the validity table in `docs/source/geo/concepts/validity.md`,
+and `docs/source/geo/development/tier-per-expression.md`.
 A kernel that hand-rolls what a shared helper does is for **Helpers**.
 
 ### Method
@@ -172,7 +172,7 @@ Always check what the kernel gives for a NaN axis, an inf coordinate,
 an empty point, and an empty ring or part.
 
 For every error the kernel can raise, find the earliest point it could be raised
-(follow the argument up to the plugin, per `docs/source/development/typical-expression-flow.md`).
+(follow the argument up to the plugin, per `docs/source/geo/development/typical-expression-flow.md`).
 An error raised later than it could be is *should fix*.
 
 ### Constructors
