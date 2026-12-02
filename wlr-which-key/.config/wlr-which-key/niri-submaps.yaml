@@ -134,3 +134,21 @@ menu:
       - key: "m"
         desc: Move to Mail workspace
         cmd: niri msg action move-column-to-workspace mail
+  - key: "c"
+    desc: notifications
+    submenu:
+      - key: "o"
+        desc: toggle panel
+        cmd: swaync-client -t -sw
+      - key: "h"
+        desc: click latest
+        cmd: swaync-client -a -sw
+      - key: "a"
+        desc: close latest
+        cmd: swaync-client --close-latest -sw
+      - key: "x"
+        desc: close all
+        cmd: swaync-client -C -sw
+      - key: "d"
+        desc: toggle do not disturb
+        cmd: swaync-client -d -sw

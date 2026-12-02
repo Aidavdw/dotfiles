@@ -457,6 +457,7 @@ binds {
     Mod+s hotkey-overlay-title="switch to workspace..." {spawn-sh "wlr-which-key niri-submaps --initial-keys \"s\""; }
     Mod+d hotkey-overlay-title="modify workspace or window..." {spawn-sh "wlr-which-key niri-submaps --initial-keys \"d\""; }
     Mod+m hotkey-overlay-title="move window to workspace..." {spawn-sh "wlr-which-key niri-submaps --initial-keys \"m\""; }
+    Mod+c hotkey-overlay-title="notifications..." {spawn-sh "wlr-which-key niri-submaps --initial-keys \"c\""; }
 
     // quick workspaces are not behind the submap, they are direct mappings
     Mod+P hotkey-overlay-title="switch to fast workspace 1" { focus-workspace 1; }
