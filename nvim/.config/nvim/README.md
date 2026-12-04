@@ -25,7 +25,7 @@ If you want to edit anything, the config itself should be easy enough to follow.
 | tree file view / sidebar | ✘ | use fzf-lua to search/switch. For file operations, netrw is just fine. |
 | basic git | ◯ | shows new lines etc. Some keybinds to make working with git *inside the buffer* easier. |
 | complex git manager | ✘ | do your merging/commiting/branching externally. May I suggest `lazygit`? |
-| linter extension | ✘ | This config does not use a linter extension like nvim-lint, as most of the linting I need can be done by LSPs.|
+| linter extension | ✘ | This config does not use a linter extension like nvim-lint, as most of the linting I need can be done by LSPs. The exception, actionlint, runs from `after/ftplugin/yaml.lua`.|
 
 ## Organisation
 
@@ -68,6 +68,7 @@ You can also supplement with Mason.
 | bash-language-server | . | ? | bashls|
 | stylua | StyLua | ? | formatter for lua|
 | yamlfmt | yamlfmt | ? | |
+| actionlint | ? | ✓ | linter for GitHub workflow files |
 | shfmt | . | ? | shell formatter|
 | python-pylatexenc | - | ? | Rendering latex equations inline for markdown-render|
 | imagemagick | . | ? | needed for the image.nvim plugin|
