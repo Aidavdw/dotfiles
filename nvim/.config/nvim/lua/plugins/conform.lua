@@ -58,7 +58,9 @@ return {
             lua = { "stylua" },
             yaml = { "yamlfmt" },
             sh = { "shfmt" },
-            json = { "jq" },
+            -- dprint uses the global config at ~/.config/dprint, or a project's dprint.json if present.
+            json = { "dprint" },
+            jsonc = { "dprint" },
             tex = { "tex-fmt" },
             -- python needs to explicitly use ruff.
             -- We cannot fall back to lsp, because we have two LSPs attached to python (ruff, ty).
@@ -77,8 +79,9 @@ return {
                     "Spaces",
                 },
             },
-            jq = {
-                args = { "--indent", "2" },
+            yamlfmt = {
+                -- yamlfmt stops parsing flags at the trailing "-" (stdin), so these must come before it.
+                prepend_args = { "-formatter", "retain_line_breaks_single=true" },
             },
         },
     },

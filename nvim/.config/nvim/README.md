@@ -73,7 +73,7 @@ You can also supplement with Mason.
 | python-pylatexenc | - | ? | Rendering latex equations inline for markdown-render|
 | imagemagick | . | ? | needed for the image.nvim plugin|
 | unzip | . | ? | used to use the lua lsp.|
-| jq | . | ? | auto-formatting json |
+| dprint | . | ? | auto-formatting json/jsonc (config in `dprint` stow package) |
 | fortls (AUR) | - | ? | fortran LSP|
 | fortitude-bin (AUR) | - | ? | fortran linter|
 | codelldb-bin (AUR) | - | ? | debugger. Rustaceanvim works best with this specific build. |

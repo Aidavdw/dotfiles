@@ -61,6 +61,8 @@ return {
             default = { "lsp", "path", "snippets", "buffer" },
 
             providers = {
+                -- Rank LSP completions above snippets and buffer words.
+                lsp = { score_offset = 5 },
                 lazydev = {
                     module = "lazydev.integrations.blink",
                     score_offset = 100,

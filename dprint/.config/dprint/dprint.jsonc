@@ -1,0 +1,9 @@
+{
+  // Global dprint config. Used when a project has no dprint.json(c) of its own.
+  "json": {
+    "indentWidth": 2
+  },
+  "plugins": [
+    "https://plugins.dprint.dev/json-0.26.0.wasm"
+  ]
+}
