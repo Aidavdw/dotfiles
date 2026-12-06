@@ -6,10 +6,12 @@
   "allowBrowserProcess": true,
   "network": {
     "allowLocalBinding": true,
-    "allowAllUnixSockets": true,
+    // if true it could read keyring off dbus
+    "allowAllUnixSockets": false,
     "allowUnauthenticatedSocksProxy": true,
     "disabled": false,
-    "allowSSHAgentSocket": true,
+    // Could push to github
+    "allowSSHAgentSocket": false,
     "allowedDomains": [
       "*.google.com",
       "*.github.com",
@@ -44,7 +46,8 @@
     ],
     "allowWrite": [
       ".",
-      "/tmp"
+      "/tmp",
+      "~/.pi/agent/pi-plan-mode"
     ],
     "denyWrite": [
       ".env",
