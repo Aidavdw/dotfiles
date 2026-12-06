@@ -51,7 +51,7 @@ Plan:
 ### Command Allowlist
 
 Safe commands (allowed):
-- File inspection: `cat`, `head`, `tail`, `less`, `more`
+- File inspection: `cat`, `head`, `tail`
 - Search: `grep`, `find`, `rg`, `fd`
 - Directory: `ls`, `pwd`, `tree`
 - Git read: `git status`, `git log`, `git diff`, `git branch`
@@ -64,3 +64,4 @@ Blocked commands:
 - Package install: `npm install`, `yarn add`, `pip install`
 - System: `sudo`, `kill`, `reboot`
 - Editors: `vim`, `nano`, `code`
+- Interactive: `less`, `more`, `top`, `htop` (wait for input / hang)

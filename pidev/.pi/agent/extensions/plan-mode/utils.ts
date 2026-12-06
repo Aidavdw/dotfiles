@@ -3,7 +3,15 @@
  * Extracted for testability.
  */
 
-// Destructive commands blocked in plan mode
+// --- Plan-mode bash filter ---
+// A command is allowed only if, after removing quoted text:
+// - it has no output redirection (except 2>&1-style fd duplication and >/dev/null),
+// - it has no command/process substitution (also checked inside double quotes),
+// - it contains no destructive command,
+// - EVERY part of a pipeline/chain (|, ;, &&, ||) starts with an allowlisted read-only command,
+// - none of those commands use their risky options (find -delete, curl -X POST, sed -i, ...).
+
+// Destructive commands blocked in plan mode (matched against the command with quoted text removed)
 const DESTRUCTIVE_PATTERNS = [
 	/\brm\b/i,
 	/\brmdir\b/i,
@@ -19,8 +27,6 @@ const DESTRUCTIVE_PATTERNS = [
 	/\btruncate\b/i,
 	/\bdd\b/i,
 	/\bshred\b/i,
-	/(^|[^<])>(?!>)/,
-	/>>/,
 	/\bnpm\s+(install|uninstall|update|ci|link|publish)/i,
 	/\byarn\s+(add|remove|install|publish)/i,
 	/\bpnpm\s+(add|remove|install|publish)/i,
@@ -40,17 +46,18 @@ const DESTRUCTIVE_PATTERNS = [
 	/\b(vim?|nano|emacs|code|subl)\b/i,
 ];
 
-// Safe read-only commands allowed in plan mode
+// Safe read-only commands allowed in plan mode (each part of a pipeline/chain must match one).
+// Never add interactive/full-screen programs (pagers like less/more, top/htop, editors):
+// they wait for keyboard input and hang the bash tool.
 const SAFE_PATTERNS = [
 	/^\s*cat\b/,
 	/^\s*head\b/,
 	/^\s*tail\b/,
-	/^\s*less\b/,
-	/^\s*more\b/,
 	/^\s*grep\b/,
 	/^\s*find\b/,
 	/^\s*ls\b/,
 	/^\s*pwd\b/,
+	/^\s*cd\b/,
 	/^\s*echo\b/,
 	/^\s*printf\b/,
 	/^\s*wc\b/,
@@ -65,7 +72,7 @@ const SAFE_PATTERNS = [
 	/^\s*which\b/,
 	/^\s*whereis\b/,
 	/^\s*type\b/,
-	/^\s*env\b/,
+	/^\s*env\s*$/, // bare only: "env CMD" runs CMD
 	/^\s*printenv\b/,
 	/^\s*uname\b/,
 	/^\s*whoami\b/,
@@ -74,15 +81,13 @@ const SAFE_PATTERNS = [
 	/^\s*cal\b/,
 	/^\s*uptime\b/,
 	/^\s*ps\b/,
-	/^\s*top\b/,
-	/^\s*htop\b/,
 	/^\s*free\b/,
-	/^\s*git\s+(status|log|diff|show|branch|remote|config\s+--get)/i,
-	/^\s*git\s+ls-/i,
+	/^\s*git\s+(-C\s+\S+\s+)?(status|log|diff|show|branch|remote|config\s+--get)\b/i,
+	/^\s*git\s+(-C\s+\S+\s+)?ls-/i,
 	/^\s*npm\s+(list|ls|view|info|search|outdated|audit)/i,
 	/^\s*yarn\s+(list|info|why|audit)/i,
-	/^\s*node\s+--version/i,
-	/^\s*python\s+--version/i,
+	/^\s*node\s+--version\s*$/i,
+	/^\s*python3?\s+--version\s*$/i,
 	/^\s*curl\s/i,
 	/^\s*wget\s+-O\s*-/i,
 	/^\s*jq\b/,
@@ -94,10 +99,92 @@ const SAFE_PATTERNS = [
 	/^\s*eza\b/,
 ];
 
+// Risky options of allowlisted commands: [command, forbidden options], matched per part
+const UNSAFE_OPTIONS: [RegExp, RegExp][] = [
+	[/^\s*find\b/, /\s-(delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b/],
+	[
+		/^\s*curl\b/,
+		/\s-(?![a-zA-Z]*X)[a-zA-Z]*[dFTOo]|\s--(data\S*|form\S*|json|upload-file|output|remote-name\S*)\b|\s-[a-zA-Z]*X(\s+|=)?(?!GET\b|HEAD\b)\S|\s--request(=|\s+)(?!GET\b|HEAD\b)\S/,
+	],
+	[/^\s*wget\b/, /\s--(post-data|post-file|method|body-data|body-file|output-file)\b|\s-o\s/],
+	[/^\s*sed\b/, /\s(-[a-zA-Z]*i|--in-place)/],
+	[/^\s*g?awk\b/, /\s(-i|--include)\b/],
+	[/^\s*sort\b/, /\s(-[a-zA-Z]*o|--output)/],
+	[/^\s*tree\b/, /\s-o\b/],
+	[/^\s*fd\b/, /\s(-x|-X|--exec|--exec-batch)\b/],
+	[/^\s*rg\b/, /\s--pre\b/],
+	[/^\s*date\b/, /\s(-s|--set)\b/],
+	[/^\s*npm\b/, /\saudit\s+fix\b/],
+	[
+		/^\s*git\b/,
+		/\s--output\b|\sbranch\s+(?!-)\S|\sbranch\s.*\s(-[a-zA-Z]*[dDmMcC]|--(delete|move|copy|set-upstream\S*|unset-upstream|edit-description))\b|\sremote\s+(add|remove|rm|rename|set-\S+|prune|update)\b/,
+	],
+];
+
+// sed/awk scripts sit inside quotes, so their write/execute commands are checked on the raw command
+const UNSAFE_SCRIPTS: [RegExp, RegExp][] = [
+	[/^\s*sed\b/, /(^|[;{}\s/0-9$,'"])[wWe](?=\s|$|[;}'"])/m], // w FILE, e CMD, s///w, s///e
+	[/^\s*g?awk\b/, /\bsystem\s*\(|\|\s*getline|\bprint[^;}]*[>|]/], // system(), cmd | getline, print > / |
+];
+
+// Split off quoted text: `unquoted` has quoted strings replaced by '' / "", `doubleQuoted` collects
+// the contents of double-quoted strings (where $(...) and backticks still run).
+// An unterminated quote leaves the rest unquoted, which only makes the checks stricter.
+function splitQuotes(command: string): { unquoted: string; doubleQuoted: string } {
+	let unquoted = "";
+	let doubleQuoted = "";
+	let i = 0;
+	while (i < command.length) {
+		const c = command[i];
+		if (c === "\\") {
+			unquoted += command.slice(i, i + 2);
+			i += 2;
+		} else if (c === "'") {
+			const end = command.indexOf("'", i + 1);
+			if (end === -1) return { unquoted: unquoted + command.slice(i), doubleQuoted };
+			unquoted += "''";
+			i = end + 1;
+		} else if (c === '"') {
+			let j = i + 1;
+			let content = "";
+			while (j < command.length && command[j] !== '"') {
+				const step = command[j] === "\\" ? 2 : 1;
+				content += command.slice(j, j + step);
+				j += step;
+			}
+			if (j >= command.length) return { unquoted: unquoted + command.slice(i), doubleQuoted };
+			doubleQuoted += `${content}\n`;
+			unquoted += '""';
+			i = j + 1;
+		} else {
+			unquoted += c;
+			i++;
+		}
+	}
+	return { unquoted, doubleQuoted };
+}
+
 export function isSafeCommand(command: string): boolean {
-	const isDestructive = DESTRUCTIVE_PATTERNS.some((p) => p.test(command));
-	const isSafe = SAFE_PATTERNS.some((p) => p.test(command));
-	return !isDestructive && isSafe;
+	const { unquoted, doubleQuoted } = splitQuotes(command);
+
+	// Command substitution / process substitution: $(...), `...`, <(...), >(...)
+	if (/\$\(|`|[<>]\(/.test(`${unquoted}\n${doubleQuoted}`)) return false;
+
+	// Output redirection: allow fd duplication (2>&1, >&2) and /dev/null, block anything else with >
+	const withoutSafeRedirects = unquoted.replace(/&?\d*>>?\s*\/dev\/null\b/g, " ").replace(/\d*>&(\d+|-)/g, " ");
+	if (withoutSafeRedirects.includes(">")) return false;
+
+	if (DESTRUCTIVE_PATTERNS.some((p) => p.test(unquoted))) return false;
+
+	const parts = withoutSafeRedirects.split(/\|\|?|&&?|;|\n/).filter((p) => p.trim().length > 0);
+	if (parts.length === 0) return false;
+
+	return parts.every((part) => {
+		if (!SAFE_PATTERNS.some((p) => p.test(part))) return false;
+		if (UNSAFE_OPTIONS.some(([cmd, opts]) => cmd.test(part) && opts.test(part))) return false;
+		if (UNSAFE_SCRIPTS.some(([cmd, script]) => cmd.test(part) && script.test(command))) return false;
+		return true;
+	});
 }
 
 export interface TodoItem {
@@ -110,10 +197,6 @@ export function cleanStepText(text: string): string {
 	let cleaned = text
 		.replace(/\*{1,2}([^*]+)\*{1,2}/g, "$1") // Remove bold/italic
 		.replace(/`([^`]+)`/g, "$1") // Remove code
-		.replace(
-			/^(Use|Run|Execute|Create|Write|Read|Check|Verify|Update|Modify|Add|Remove|Delete|Install)\s+(the\s+)?/i,
-			"",
-		)
 		.replace(/\s+/g, " ")
 		.trim();
 

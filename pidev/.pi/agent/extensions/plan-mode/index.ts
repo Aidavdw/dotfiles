@@ -49,6 +49,17 @@ function getTextContent(message: AssistantMessage): string {
 		.join("\n");
 }
 
+// Checking the real state before planning or explaining (shared by plan + execution prompts).
+const STATE_CHECK_RULES = `Before planning or explaining anything, check the actual state instead of guessing:
+- Check which paths are writable before writing a plan (e.g. the sandbox_status tool, if available), and only plan file changes in writable locations. Creating a file or directory needs write access to its parent directory.
+- For plan-mode state (plan vs. execution mode, completed steps), read the latest "plan-mode" entry in $PI_SESSION_FILE.`;
+
+// Rules for the execution phase (shared by the execute message + per-turn execution context).
+const EXECUTION_RULES = `${STATE_CHECK_RULES}
+- This message is the go-ahead: execution has started and full tool access is restored. It is not an error and needs no further confirmation.
+- Execute the steps in order. Never batch tool calls whose order matters into one parallel block; run them one at a time.
+- After completing a step, put its [DONE:n] tag in your visible reply text (not only in your reasoning), e.g. "[DONE:2]".`;
+
 export default function planModeExtension(pi: ExtensionAPI): void {
 	let planModeEnabled = false;
 	let executionMode = false;
@@ -219,6 +230,8 @@ Restrictions:
 - Other currently active tools remain available
 - Bash is restricted to an allowlist of read-only commands
 
+${STATE_CHECK_RULES}
+
 Ask clarifying questions using the questionnaire tool.
 Use brave-search skill via bash for web research.
 
@@ -246,8 +259,7 @@ Do NOT attempt to make changes - just describe what you would do.`,
 Remaining steps:
 ${todoList}
 
-Execute each step in order.
-After completing a step, include a [DONE:n] tag in your response.`,
+${EXECUTION_RULES}`,
 					display: false,
 				},
 			};
@@ -278,9 +290,9 @@ After completing a step, include a [DONE:n] tag in your response.`,
 				const completedList = todoItems.map((t) => `~~${t.text}~~`).join("\n");
 				pi.sendMessage(
 					{ customType: "plan-complete", content: `**Plan Complete!** ✓\n\n${completedList}`, display: true },
-					// nextTurn: delivered with the next user prompt instead of triggering an
-					// extra (expensive, reasoning-max) LLM turn to acknowledge the card.
-					{ deliverAs: "nextTurn" },
+					// triggerTurn: false → shown as soon as the current turn ends, without starting an extra
+					// (expensive) LLM turn to acknowledge the card. ("nextTurn" held it until the next user prompt.)
+					{ triggerTurn: false },
 				);
 				executionMode = false;
 				todoItems = [];
@@ -328,15 +340,13 @@ After completing a step, include a [DONE:n] tag in your response.`,
 			updateStatus(ctx);
 			persistState();
 
-			const remainingList = todoItems.map((t) => `${t.step}. ${t.text}`).join("\n");
-			const execMessage = `Execute the plan.
+			// One message (checklist + instructions) so the two can't be delivered in separate turns.
+			// Keeps customType "plan-mode-execute": session_start uses it as the resume marker.
+			const execMessage = `${planTodoListMessage.content}
 
-Remaining steps:
-${remainingList}
+[EXECUTING PLAN] Execute the plan. Start with step ${firstTodoItem.step}: ${firstTodoItem.text}
 
-Start with: ${firstTodoItem.text}
-After completing a step, include a [DONE:n] tag in your response.`;
-			pi.sendMessage(planTodoListMessage, { deliverAs: "followUp" });
+${EXECUTION_RULES}`;
 			pi.sendMessage(
 				{ customType: "plan-mode-execute", content: execMessage, display: true },
 				{ triggerTurn: true, deliverAs: "followUp" },
@@ -344,7 +354,7 @@ After completing a step, include a [DONE:n] tag in your response.`;
 		} else if (choice === "Refine the plan") {
 			const refinement = await ctx.ui.editor("Refine the plan:", "");
 			if (refinement?.trim()) {
-				pi.sendMessage(planTodoListMessage, { deliverAs: "followUp" });
+				// No separate checklist message here: it used to arrive a turn before the refinement.
 				pi.sendUserMessage(refinement.trim(), { deliverAs: "followUp" });
 			}
 		}
