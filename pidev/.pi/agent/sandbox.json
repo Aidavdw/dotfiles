@@ -1,0 +1,58 @@
+{
+  "enabled": true,
+  "enableAccessRequestTool": true,
+  "sandboxUserShell": false,
+  "permissionPromptTimeoutSeconds": 600,
+  "allowBrowserProcess": true,
+  "network": {
+    "allowLocalBinding": true,
+    "allowAllUnixSockets": true,
+    "allowUnauthenticatedSocksProxy": true,
+    "disabled": false,
+    "allowSSHAgentSocket": true,
+    "allowedDomains": [
+      "*.google.com",
+      "*.github.com",
+      "raw.githubusercontent.com"
+    ],
+    "deniedDomains": []
+  },
+  "filesystem": {
+    "denyRead": [
+      "~/.ssh",
+      "~/.config/gh",
+      "~/.gnupg",
+      "~/secret",
+      "~/.secret",
+      "/home",
+      "/etc",
+      "/fellowship",
+      "/mnt"
+    ],
+    "allowRead": [
+      ".",
+      "~/dotfiles",
+      "~/read-only-repos",
+      "~/.cargo",
+      "~/.rustup",
+      "~/.cache/uv",
+      "~/.gitconfig",
+      "~/.cache/bench-compare",
+      "~/.local/bin",
+      "~/.pi/agent"
+    ],
+    "allowWrite": [
+      ".",
+      "/tmp/pi"
+    ],
+    "denyWrite": [
+      ".env",
+      ".env.*",
+      "*.pem",
+      "*.key",
+      ".git",
+      "~/.pi/agent/sandbox.json",
+      "~/dotfiles/pidev/.pi/agent/sandbox.json"
+    ]
+  }
+}

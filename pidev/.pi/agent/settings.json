@@ -1,0 +1,31 @@
+{
+  "lastChangelogVersion": "1.8.0",
+  "packages": [
+    "npm:@gotgenes/pi-anthropic-auth",
+    "npm:pi-sandbox",
+    "npm:pi-web-search",
+    "https://github.com/ayghri/i-have-adhd",
+    "npm:pi-zentui"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.7.0"
+  },
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
+  "hideThinkingBlock": true,
+  "editorPaddingX": 1,
+  "collapseChangelog": true,
+  "warnings": {
+    "anthropicExtraUsage": false
+  },
+  "treeFilterMode": "default",
+  "defaultProjectTrust": "ask",
+  "modelThinkingLevels": {
+    "anthropic/claude-opus-5-5": "high",
+    "anthropic/claude-fable-5": "high",
+    "anthropic/claude-haiku-5-5": "low"
+  },
+  "tuiMode": "fullscreen",
+  "fullscreenExitOutput": "resume-hint",
+  "fullscreenScrollbar": "always"
+}
