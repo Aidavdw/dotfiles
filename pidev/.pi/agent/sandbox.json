@@ -24,6 +24,7 @@
       "~/.gnupg",
       "~/secret",
       "~/.secret",
+      "~/.pi/agent/auth.json",
       "/home",
       "/etc",
       "/fellowship",
@@ -43,7 +44,7 @@
     ],
     "allowWrite": [
       ".",
-      "/tmp/pi"
+      "/tmp"
     ],
     "denyWrite": [
       ".env",
