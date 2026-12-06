@@ -2,15 +2,24 @@
   "lastChangelogVersion": "1.8.0",
   "packages": [
     "npm:@gotgenes/pi-anthropic-auth",
-    "npm:pi-sandbox",
+    {
+      "source": "npm:pi-sandbox",
+      "extensions": []
+    },
     "npm:pi-web-search",
     "https://github.com/ayghri/i-have-adhd",
     "npm:pi-zentui",
-    "npm:pi-compact-tools"
+    "npm:pi-compact-tools",
+    "npm:billion-context",
+    "npm:@dietrichgebert/ponytail",
+    "npm:@juicesharp/rpiv-ask-user-question",
+    "npm:pi-simplify",
+    "npm:@narumitw/pi-plan-mode"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.7.0",
-    "{\"source\":\"npm:pi-compact-tools\",\"scope\":\"user\"}": "0.18.0"
+    "{\"source\":\"npm:pi-compact-tools\",\"scope\":\"user\"}": "0.18.0",
+    "{\"source\":\"npm:@narumitw/pi-plan-mode\",\"scope\":\"user\"}": "0.64.0"
   },
   "defaultProvider": "anthropic",
   "defaultModel": "claude-opus-5-5",
