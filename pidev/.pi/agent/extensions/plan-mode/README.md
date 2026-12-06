@@ -5,6 +5,7 @@ Read-only exploration mode for safe code analysis.
 ## Features
 
 - **Built-in write tools disabled**: Disables edit/write while preserving other active tools
+- **Unsandboxed search tools disabled**: Disables the built-in grep/find/ls tools, which bypass pi-sandbox
 - **Bash allowlist**: Only read-only bash commands are allowed
 - **Plan extraction**: Extracts numbered steps from `Plan:` sections
 - **Progress tracking**: Widget shows completion status during execution
@@ -38,6 +39,7 @@ Plan:
 
 ### Plan Mode (Read-Only)
 - Built-in edit/write tools disabled
+- Built-in grep/find/ls tools disabled: pi-sandbox doesn't check them, so they could read outside the sandbox. Use `grep`/`rg`/`find`/`fd`/`ls` via bash, which runs sandboxed.
 - Other active tools remain available
 - Bash commands filtered through allowlist
 - Agent creates a plan without making changes

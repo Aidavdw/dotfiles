@@ -19,9 +19,11 @@ import { Key } from "@earendil-works/pi-tui";
 import { allStepsComplete, extractTodoItems, isSafeCommand, markCompletedSteps, type TodoItem } from "./utils.ts";
 
 // Tools
-const PLAN_MODE_TOOLS = ["read", "bash", "grep", "find", "ls", "questionnaire"];
+// grep/find/ls are excluded: pi-sandbox doesn't check them (they run in-process, unsandboxed).
+// Use grep/rg/find/fd/ls via bash instead, which runs inside the OS-level sandbox.
+const PLAN_MODE_TOOLS = ["read", "bash", "questionnaire"];
 const NORMAL_MODE_TOOLS = ["read", "bash", "edit", "write"];
-const PLAN_MODE_DISABLED_TOOLS = new Set<string>(["edit", "write"]);
+const PLAN_MODE_DISABLED_TOOLS = new Set<string>(["edit", "write", "grep", "find", "ls"]);
 const PLAN_MANAGED_TOOLS = new Set<string>([...PLAN_MODE_TOOLS, ...NORMAL_MODE_TOOLS]);
 
 interface PlanModeState {
@@ -227,6 +229,7 @@ You are in plan mode - a read-only exploration mode for safe code analysis.
 
 Restrictions:
 - Built-in edit and write tools are disabled
+- Built-in grep, find and ls tools are disabled (unsandboxed); use grep/rg/find/fd/ls via bash
 - Other currently active tools remain available
 - Bash is restricted to an allowlist of read-only commands
 
