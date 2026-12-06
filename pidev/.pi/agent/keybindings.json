@@ -1,0 +1,7 @@
+{
+  "$schema": "https://pi.dev/schemas/keybindings.schema.json",
+  "tui.altScreen.halfPageUp": "ctrl+u",
+  "tui.altScreen.halfPageDown": "ctrl+e",
+  "tui.editor.deleteToLineStart": "alt+u",
+  "tui.editor.cursorLineEnd": "end"
+}
