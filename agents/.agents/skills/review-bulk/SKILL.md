@@ -5,12 +5,11 @@ disable-model-invocation: true
 argument-hint: "<orchestrator> <scope>"
 ---
 
-Send out the reviewers an orchestrator picks, and merge what they report.
+You gather what the reviewers need, send them, and merge their reports; the reviewing is theirs.
+Take each finding as reported, without reading the code behind it, so that your context stays small for the merge.
+
 The orchestrators are the files in `orchestrators/` in this skill's base directory, named without `.md`.
 If the user names none, or one that is not there, list them and ask.
-
-You do no reviewing yourself: you gather what the reviewers need, send them, and merge.
-Never check a finding against the code, so that your context stays small.
 
 ## Steps
 
@@ -18,28 +17,18 @@ Never check a finding against the code, so that your context stays small.
    They give you the checkout, the scope, the reviewers to send, and each reviewer's `Authority` and `Context`.
    When the user names several orchestrators, follow each, and send all their reviewers together.
 
-2. **Send the reviewers.** Make a directory with `mktemp -d`.
-   Spawn every reviewer in one message, in the background, as a fresh subagent
+2. **Send the reviewers.** Spawn every reviewer in one message, in the background, as a fresh subagent
    (Claude Code: a `general-purpose` agent; pi: `acp_delegate`).
-   The reviewer files live in `../review-single/`, relative to this skill's base directory.
-   Each prompt is only this, with absolute paths:
-
-   ```text
-   Instructions: <../review-single/reviewer.md>
-   Rules: <../review-single/references/<reviewer>.md>
-   Checkout: <root of the repository>
-   Scope: <the scope>
-   Report: <the temp directory>/<reviewer>.json
-   Authority: <doc> — "<section>", "<section>"   (one line per doc; else "none")
-   Context: <from the orchestrator; else "none">
-   ```
-
+   Each prompt is the brief in `../review-single/brief.md` (relative to this skill's base directory),
+   all with the same temp directory.
    Wait for all of them.
    If a report does not validate (`python3 ../review-single/scripts/report.py validate <report>`),
    tell that reviewer the errors and have it fix the report.
 
 3. **Merge** the reports into `<temp directory>/merged.json`, in the same format
-   (`../review-single/report.schema.json`):
+   (`../review-single/report.schema.json`), starting with:
+   - `orchestrator`: the orchestrator's name (several joined with ", ").
+   - `time`: now, from `date -Iseconds`.
    - `reviewer`: the list of every reviewer.
    - `facts`: the facts of every report, plus any the orchestrator adds.
    - `rules`: empty. A rule that fails is already a finding.

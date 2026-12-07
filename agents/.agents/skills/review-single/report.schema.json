@@ -4,8 +4,10 @@
   "description": "What a reviewer writes, and what an orchestrator merges. scripts/report.py validates and renders it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["reviewer", "facts", "rules", "findings", "searched", "not_checked"],
+  "required": ["time", "reviewer", "facts", "rules", "findings", "searched", "not_checked"],
   "properties": {
+    "orchestrator": {"description": "Set by an orchestrator: its name.", "type": "string"},
+    "time": {"description": "When the report was written, from `date -Iseconds`.", "type": "string"},
     "reviewer": {
       "description": "The reviewer's name; a merged report lists every reviewer.",
       "oneOf": [

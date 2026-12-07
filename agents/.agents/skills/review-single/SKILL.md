@@ -11,19 +11,13 @@ Paths below are relative to this skill's base directory.
 1. **Pick the reviewer.** It is a file in `references/`, named without `.md`.
    If the user names none, or one that is not there, list the files and ask.
 
-2. **Brief it.** Make a directory with `mktemp -d`, and spawn one fresh subagent in the background
+2. **Build.** The reviewer runs the code, so it needs a build.
+   In the root of the repository, run the build and tests the repository documents (its Makefile, README or contributing guide).
+   If they fail, stop: tell the user why, and send no reviewer.
+
+3. **Brief it.** Spawn one fresh subagent in the background
    (Claude Code: a `general-purpose` agent; pi: `acp_delegate`), and wait for it.
-   Its prompt is only this, with absolute paths:
+   Its prompt is the brief in `brief.md`: the `Scope`, `Authority` and `Context` are what the user named.
 
-   ```text
-   Instructions: <reviewer.md>
-   Rules: <references/<reviewer>.md>
-   Checkout: <root of the repository>
-   Scope: <the scope the user named>
-   Report: <the temp directory>/<reviewer>.json
-   Authority: <doc> — "<section>", "<section>"   (one line per doc the user named; else "none")
-   Context: <what else the user said; else "none">
-   ```
-
-3. **Render** with `python3 scripts/report.py render <report>`, and show the output to the user as it is, in a code block.
+4. **Render** with `python3 scripts/report.py render <report>`, and show the output to the user as it is, in a code block.
    If the report does not validate, tell the reviewer the errors and have it fix the report.

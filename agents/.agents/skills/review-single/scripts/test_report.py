@@ -8,6 +8,8 @@ FINDING = {
     "rule": "guide § Passes", "claim": "Two passes.", "evidence": "x\ny", "fix": "Fuse them.",
 }
 REPORT = {
+    "orchestrator": "geopolars-kernel",
+    "time": "2026-12-07T16:35:00+01:00",
     "reviewer": ["performance", "helpers"],
     "facts": {"Shape": "flat"},
     "rules": [{"rule": "r", "status": "fails", "why": "w"}],
@@ -44,6 +46,12 @@ class Test(unittest.TestCase):
         self.assertIn("Contradicts: f1a", out)
         self.assertIn("Contradicts: f2a", out)
         self.assertNotIn("Not checked", out)
+        self.assertIn("  Orchestrator: geopolars-kernel\n  Time: 2026-12-07T16:35:00+01:00\n", out)
+
+    def test_single_report_has_no_orchestrator(self):
+        single = {k: v for k, v in REPORT.items() if k != "orchestrator"}
+        self.assertEqual(errors(single), [])
+        self.assertNotIn("Orchestrator", render(single))
 
     def test_letters(self):
         self.assertEqual([letters(0), letters(25), letters(26)], ["a", "z", "aa"])

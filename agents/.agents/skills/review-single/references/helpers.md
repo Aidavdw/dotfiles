@@ -13,10 +13,10 @@ Without it, search the whole repository and infer the rest from its layout.
 
 ## Duplication
 
-This is your main job, so search thoroughly.
+This is your main job.
 For each helper, and each piece of the scope that could be one,
 grep for its shape (the calls and types it relies on, not its name), and read the hits.
-Put what you searched for in `searched`.
+Done when every one of them has its search in `searched`.
 
 - A helper, or inline code, that does what an existing helper or method already does should use that.
   Check the known shared helpers in particular.

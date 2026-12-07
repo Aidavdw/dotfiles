@@ -5,7 +5,6 @@ A kernel that hand-rolls what a shared helper does is for `helpers`.
 
 ## Method
 
-Read the code first.
 Whenever you suspect something is off, confirm it by running the expression on a small input
 with `.venv/bin/python` in the checkout,
 and put the input and output in the evidence.

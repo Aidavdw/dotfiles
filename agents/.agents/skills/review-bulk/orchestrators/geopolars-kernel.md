@@ -24,17 +24,8 @@ The scope the user names is a module in `geopolars-compute/src`, or an expressio
 
 4. **Wait for the build.** If `make test` fails, stop: tell the user why, and send no reviewers.
 
-5. **Pick the reviewers** for the kinds in scope:
-
-   | Reviewer | Native | GEOS | PROJ |
-   |---|---|---|---|
-   | `geopolars-kernel-pattern` | yes | yes | yes |
-   | `helpers` | yes | yes | yes |
-   | `performance` | yes | yes | yes |
-   | `geopolars-api-args` | yes | yes | yes |
-   | `geopolars-missing-values` | yes | yes | yes |
-   | `geopolars-geos` | yes | yes | no |
-
+5. **Pick the reviewers**: every reviewer in the Authority table below,
+   except `geopolars-geos` when the only kernel in scope is PROJ.
    Brief each with its `Authority` and `Context` below.
 
 ## Authority

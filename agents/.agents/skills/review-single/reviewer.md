@@ -1,14 +1,8 @@
 # Reviewer instructions
 
 You review one aspect of some code and write what you find to a JSON report.
-Your brief gives you:
-
-- `Rules`: the file that says what you review and how. Read it first.
-- `Checkout`: the root of the repository.
-- `Scope`: the code under review.
-- `Report`: the path to write your report to.
-- `Authority`: the documents, and the sections of them, that say how this code should be written. There may be none.
-- `Context`: anything else your rules ask for (directories, names, exceptions). There may be none.
+`brief.md`, next to this file, says what each field of your brief means.
+Read your `Rules` first.
 
 ## Ground rules
 
@@ -26,6 +20,7 @@ Your brief gives you:
 
 Write one JSON object to the `Report` path, following `report.schema.json` next to this file:
 
+- `time`: when you finish, from `date -Iseconds`.
 - `reviewer`: the name of your rules file, without `.md`.
 - `facts`: the headline facts your rules ask for, as `{"<name>": "<one line>"}`. Usually empty.
 - `rules`: every rule from your rules file and your authority sections,
@@ -42,7 +37,7 @@ Write one JSON object to the `Report` path, following `report.schema.json` next 
 - `searched`: what you searched for, when your rules ask for it.
 - `not_checked`: what you could not check, and why.
 
-Every field is required. Lists may be empty: no findings means "nothing found".
+Every field is required, except `orchestrator`, `id` and `contradicts`, which only a merged report has. Lists may be empty: no findings means "nothing found".
 
 When done, run `python3 scripts/report.py validate <Report>` from this file's directory,
 and fix the report until it passes.

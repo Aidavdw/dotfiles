@@ -12,7 +12,7 @@ SEVERITIES = ["should fix", "consider", "question"]
 STATUSES = ["passes", "fails", "n/a"]
 FINDING_REQUIRED = ["severity", "file", "line", "item", "rule", "claim", "evidence", "fix"]
 FINDING_OPTIONAL = ["id", "contradicts"]
-TOP = ["reviewer", "facts", "rules", "findings", "searched", "not_checked"]
+TOP = ["time", "reviewer", "facts", "rules", "findings", "searched", "not_checked"]
 
 
 # Hand-rolled instead of `jsonschema`, so that a review needs nothing installed.
@@ -20,10 +20,13 @@ def errors(report):
     if not isinstance(report, dict):
         return ["the report is not a JSON object"]
     errs = [f"missing field `{k}`" for k in TOP if k not in report]
-    errs += [f"unknown field `{k}`" for k in report if k not in TOP]
+    errs += [f"unknown field `{k}`" for k in report if k not in TOP + ["orchestrator"]]
     if errs:
         return errs
 
+    for key in ("orchestrator", "time"):
+        if not isinstance(report.get(key, ""), str):
+            errs.append(f"`{key}` must be a string")
     reviewer = report["reviewer"]
     if not (isinstance(reviewer, str) or (isinstance(reviewer, list) and all(isinstance(r, str) for r in reviewer))):
         errs.append("`reviewer` must be a string or a list of strings")
@@ -90,6 +93,9 @@ def letters(i):
 def render(report):
     reviewers = report["reviewer"] if isinstance(report["reviewer"], list) else [report["reviewer"]]
     out = [f"Review by {', '.join(reviewers)}"]
+    if "orchestrator" in report:
+        out.append(f"  Orchestrator: {report['orchestrator']}")
+    out.append(f"  Time: {report['time']}")
     out += [f"  {name}: {value}" for name, value in report["facts"].items()]
 
     # Group by the part of the code; the group with the most urgent finding comes first.

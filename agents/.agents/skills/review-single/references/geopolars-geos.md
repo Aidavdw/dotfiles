@@ -10,12 +10,9 @@ Find the GEOS equivalent of this expression.
 If there is none, say so in `not_checked`, and stop there.
 Name the GEOS files and functions you compared against in `searched`.
 
-GEOS is a very stable and battle-tested library,
-with many specific checks for numerical edge cases and ways of calculating things.
-Floats can be finicky: a "simple multiplication" may not be simple,
-because of numerical instability or subnormal numbers.
 Compare how the kernel does the calculation with how GEOS does it.
-Where GEOS is much more complicated, it is probably for a reason: find that reason.
+GEOS is battle-tested: where it is more careful than a "simple multiplication"
+(numerical instability, subnormal numbers, edge cases), it has a reason. find out why.
 Then answer: "Does the native kernel guard against it adequately too?"
 
 ## GEOS kernels: orientation of new rings
