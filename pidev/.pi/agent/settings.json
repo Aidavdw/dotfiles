@@ -14,7 +14,26 @@
     "npm:@dietrichgebert/ponytail",
     "npm:@juicesharp/rpiv-ask-user-question",
     "npm:pi-simplify",
-    "npm:@narumitw/pi-plan-mode"
+    "npm:@narumitw/pi-plan-mode",
+    {
+      "source": "git:github.com/mattpocock/skills",
+      "skills": [
+        "-skills/engineering/tdd/SKILL.md",
+        "-skills/in-progress/chief-of-staff/SKILL.md",
+        "-skills/in-progress/claude-handoff/SKILL.md",
+        "-skills/in-progress/loop-me/SKILL.md",
+        "-skills/in-progress/perfect-docs/SKILL.md",
+        "-skills/in-progress/setup-ts-deep-modules/SKILL.md",
+        "-skills/in-progress/software-factory/SKILL.md",
+        "-skills/in-progress/writing-fragments/SKILL.md",
+        "-skills/in-progress/writing-beats/SKILL.md",
+        "-skills/in-progress/writing-shape/SKILL.md",
+        "-skills/engineering/ask-matt/SKILL.md",
+        "-skills/misc/git-guardrails-claude-code/SKILL.md",
+        "-skills/misc/migrate-to-shoehorn/SKILL.md",
+        "-skills/misc/scaffold-exercises/SKILL.md"
+      ]
+    }
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.7.0",
@@ -24,6 +43,7 @@
   "defaultProvider": "anthropic",
   "defaultModel": "claude-opus-5-5",
   "hideThinkingBlock": true,
+  "quietStartup": true,
   "editorPaddingX": 1,
   "collapseChangelog": true,
   "warnings": {
