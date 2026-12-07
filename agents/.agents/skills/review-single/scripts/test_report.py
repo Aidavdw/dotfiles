@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from report import errors, render
+from report import errors, letters, render
 
 FINDING = {
     "severity": "consider", "file": "src/a.rs", "line": 3, "item": "area",
@@ -35,16 +35,18 @@ class Test(unittest.TestCase):
         bad["searched"] = []
         self.assertEqual(len(errors(bad)), 3)
 
-    def test_render_orders_by_urgency_then_severity(self):
+    def test_render_groups_by_urgency_then_severity(self):
         out = render(REPORT)
         self.assertLess(out.index("src/b.rs"), out.index("src/a.rs"))
-        self.assertIn("1. **should fix** `src/b.rs:9`", out)
-        self.assertIn("2. **consider** `src/a.rs:3`", out)
-        self.assertIn("3. **question** `src/a.rs:1`", out)
-        self.assertIn("Contradicts: 2", out)
-        self.assertIn("Contradicts: 1", out)
+        self.assertIn("  - \uf057 should fix (f1a):  Two passes.", out)
+        self.assertIn("  - \uf0eb consider (f2a):    Two passes.", out)
+        self.assertIn("  - \uf059 question (f2b):    Two passes.", out)
+        self.assertIn("Contradicts: f1a", out)
+        self.assertIn("Contradicts: f2a", out)
         self.assertNotIn("Not checked", out)
 
+    def test_letters(self):
+        self.assertEqual([letters(0), letters(25), letters(26)], ["a", "z", "aa"])
 
 if __name__ == "__main__":
     unittest.main()

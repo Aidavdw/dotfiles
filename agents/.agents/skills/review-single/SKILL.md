@@ -25,5 +25,5 @@ Paths below are relative to this skill's base directory.
    Context: <what else the user said; else "none">
    ```
 
-3. **Render** with `python3 scripts/report.py render <report>`, and show the output to the user as it is.
+3. **Render** with `python3 scripts/report.py render <report>`, and show the output to the user as it is, in a code block.
    If the report does not validate, tell the reviewer the errors and have it fix the report.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a review report against ../report.schema.json, or render it as markdown.
+"""Validate a review report against ../report.schema.json, or render it as indented text.
 
 Usage: report.py validate <report.json>
        report.py render <report.json>
@@ -73,68 +73,77 @@ def errors(report):
     return errs
 
 
+# Nerd Font icons: nf-fa-times_circle, nf-fa-lightbulb_o, nf-fa-question_circle.
+ICONS = {"should fix": "\uf057", "consider": "\uf0eb", "question": "\uf059"}
+
+
+def letters(i):
+    """0 -> a, 25 -> z, 26 -> aa: the finding's place within its group."""
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(97 + r) + s
+    return s
+
+
 def render(report):
     reviewers = report["reviewer"] if isinstance(report["reviewer"], list) else [report["reviewer"]]
-    out = [f"# Review by {', '.join(reviewers)}", ""]
-    out += [f"**{name}**: {value}  " for name, value in report["facts"].items()]
+    out = [f"Review by {', '.join(reviewers)}"]
+    out += [f"  {name}: {value}" for name, value in report["facts"].items()]
 
-    # Group by file, then by item; the group with the most urgent finding comes first.
+    # Group by the part of the code; the group with the most urgent finding comes first.
     groups = {}
     for f in report["findings"]:
-        groups.setdefault((f["file"], f["item"]), []).append(f)
+        groups.setdefault((f["item"], f["file"]), []).append(f)
     for findings in groups.values():
         findings.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["line"]))
-    order = sorted(groups, key=lambda g: (SEVERITIES.index(groups[g][0]["severity"]), g))
+    order = sorted(groups, key=lambda g: (SEVERITIES.index(groups[g][0]["severity"]), g[1], g[0]))
 
-    numbers = {}
-    n = 0
-    for g in order:
-        for f in groups[g]:
-            n += 1
-            if "id" in f:
-                numbers[f["id"]] = n
+    labels = {}
+    for n, g in enumerate(order, 1):
+        for i, f in enumerate(groups[g]):
+            labels[id(f)] = f"{ICONS[f['severity']]} {f['severity']} (f{n}{letters(i)}):"
+    ids = {f["id"]: labels[id(f)].split("(")[1].split(")")[0] for f in report["findings"] if "id" in f}
+    width = max(map(len, labels.values()), default=0)
 
     if not report["findings"]:
         out += ["", "Nothing found."]
-    n = 0
-    last_file = None
-    for file, item in order:
-        if file != last_file:
-            out += ["", f"## `{file}`"]
-            last_file = file
-        out += ["", f"### `{item}`", ""]
-        for f in groups[(file, item)]:
-            n += 1
-            out.append(f"{n}. **{f['severity']}** `{file}:{f['line']}`: {f['claim']}")
-            out.append(f"   - Rule: {f['rule']}")
-            if "\n" in f["evidence"]:
-                out += ["   - Evidence:", "", "     ```"]
-                out += [f"     {line}" for line in f["evidence"].splitlines()]
-                out += ["     ```", ""]
-            else:
-                out.append(f"   - Evidence: {f['evidence']}")
-            out.append(f"   - Fix: {f['fix']}")
+    for item, file in order:
+        out += ["", f"{item}  {file}"]
+        for f in groups[(item, file)]:
+            label = labels[id(f)]
+            out.append(f"  - {label}{' ' * (width - len(label))}  {f['claim']}")
+            detail = [f"{file}:{f['line']}  ·  {f['rule']}"]
+            evidence = f["evidence"].splitlines() or [""]
+            detail += [f"Evidence: {evidence[0]}"] + [f"          {line}" for line in evidence[1:]]
+            detail.append(f"Fix: {f['fix']}")
             if f.get("contradicts"):
-                out.append(f"   - Contradicts: {', '.join(str(numbers[c]) for c in f['contradicts'])}")
+                detail.append(f"Contradicts: {', '.join(ids[c] for c in f['contradicts'])}")
+            out += [f"      {line}" for line in detail]
 
     for key, title in (("not_checked", "Not checked"), ("searched", "Searched")):
         if report[key]:
-            out += ["", f"## {title}", ""] + [f"- {s}" for s in report[key]]
+            out += ["", title] + [f"  - {s}" for s in report[key]]
     return "\n".join(out) + "\n"
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] not in ("validate", "render"):
+    args = sys.argv[1:]
+    if len(args) != 2 or args[0] not in ("validate", "render"):
         sys.exit(__doc__)
     try:
-        with open(sys.argv[2]) as fh:
+        with open(args[1]) as fh:
             report = json.load(fh)
     except (OSError, json.JSONDecodeError) as e:
-        sys.exit(f"cannot read {sys.argv[2]}: {e}")
+        sys.exit(f"cannot read {args[1]}: {e}")
     errs = errors(report)
     if errs:
         sys.exit("invalid report:\n" + "\n".join(f"- {e}" for e in errs))
-    print("valid" if sys.argv[1] == "validate" else render(report), end="\n" if sys.argv[1] == "validate" else "")
+    if args[0] == "validate":
+        print("valid")
+    else:
+        print(render(report), end="")
 
 
 if __name__ == "__main__":

@@ -43,7 +43,8 @@ Never check a finding against the code, so that your context stays small.
    - `reviewer`: the list of every reviewer.
    - `facts`: the facts of every report, plus any the orchestrator adds.
    - `rules`: empty. A rule that fails is already a finding.
-   - `findings`: drop duplicates, and merge findings that two reviewers reached from different sides into one,
+   - `findings`: give findings about the same part of the code the same `item` and `file`, as the report groups by them.
+     Drop duplicates, and merge findings that two reviewers reached from different sides into one,
      with the higher severity and the evidence of both.
      Keep findings that contradict each other as they are: give both an `id`,
      and list the other's `id` in `contradicts`.
@@ -52,5 +53,5 @@ Never check a finding against the code, so that your context stays small.
    Then run `python3 ../review-single/scripts/report.py validate` on it, and fix it until it passes.
 
 4. **Report.** Run `python3 ../review-single/scripts/report.py render <merged.json>`,
-   and show the output to the user as it is.
-   The findings are numbered, so the user can pick them ("fix 1 and 3").
+   and show the output to the user as it is, in a code block.
+   The findings have ids, so the user can pick them ("fix f1a and f2b").

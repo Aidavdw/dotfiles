@@ -33,9 +33,10 @@ Write one JSON object to the `Report` path, following `report.schema.json` next 
 - `findings`: one object per problem, with
   - `severity`: *should fix*, *consider*, or *question* (the author can decide what you cannot);
   - `file` (relative to the checkout) and `line`;
-  - `item`: the function, type or module the finding is about;
+  - `item`: the part of the code the finding is about, as a short header the report groups findings under:
+    its name, and what it is when the name does not say (e.g. "`check_coords`, the helper that validates inputs");
   - `rule`: the rule it breaks, with its document and section;
-  - `claim`: one sentence;
+  - `claim`: a one-line headline;
   - `evidence`: the code, doc, or run (input and output) that proves it;
   - `fix`: one sentence.
 - `searched`: what you searched for, when your rules ask for it.
