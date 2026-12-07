@@ -1,5 +1,6 @@
 {
   "_comment": "(this file doesn't allow json comments)",
   "_comment2": "Disables the working label in the prompt; it flickers badly",
-  "working": false
+  "working": false,
+  "mode": "silent"
 }
