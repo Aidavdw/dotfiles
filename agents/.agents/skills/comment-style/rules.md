@@ -65,6 +65,14 @@ Split it up, but keep it inside a sentence about what the function does.
 Try to not have sentences that are 80% variable names like "`arg1`, where `value_1` is lower than `value_2`" **[Y3, weight 1]**.
 Instead, try to group them together. "Filters `arg1` that have a property `value_1 < value_2`".
 
+### Split a long comment into paragraphs
+
+A long comment may be split up, and should be when it covers several topics.
+Start a new paragraph (a blank comment line), a bullet point, or a section heading for each topic.
+The flow rules above (S2, S4) apply within one paragraph, bullet point, or section:
+the first sentence of a new one does not have to follow from the last sentence of the previous one.
+The whole comment still opens with what the function does (S1).
+
 ### Say what an argument does to the result
 
 When a sentence mentions an argument, the reader must come away knowing what effect it has **[S7, weight 2]**.
@@ -150,7 +158,7 @@ Write `...` for an ellipsis and `--` for a dash **[Y5, weight 1]**.
 Ask of every comment:
 
 1. Does the first sentence say what the function does, without starting from an argument name? **[S1]**
-2. Does every sentence follow from the one before it, or is it a list? **[S2]**
+2. Within each paragraph, bullet point, or section, does every sentence follow from the one before it, or is it a list? **[S2]**
 3. Is there a line that only defines a term? Fold it into the sentence that uses the term. **[S3]**
 4. Is there a line that stands alone but is really a consequence of another? Connect them. **[S4]**
 5. For every argument mentioned: would a reader who has not seen the body know what it does? **[S7]**

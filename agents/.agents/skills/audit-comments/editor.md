@@ -36,6 +36,11 @@ Compare the latest text with the original, not only with the previous rewrite, s
 Every fact of the original stays, unless your rules remove it, or the codes of an earlier pass show it was removed on purpose.
 Never add a claim you have not checked against the code.
 
+The entry holds the whole comment, even when the audited change only added a small part of it.
+The rest of the comment is yours to edit too, so do not just judge the added part on its own.
+If the added part does not fit in, suggest a rewrite that works it into the rest of the text,
+within what your mode may change.
+
 ## What each mode may change
 
 - `necessity`: delete a comment, cut the sentences the rules reject, or correct a wrong claim.
@@ -46,7 +51,8 @@ Never add a claim you have not checked against the code.
   The line is where the target comment starts, or where a new comment should be inserted.
   The editor of the target writes the fact into its own comment.
 - `style`: rewrite as freely as the score allows.
-  Reorder, merge, or split sentences, change their subjects, and drop the wording entirely if it helps:
+  Reorder, merge, or split sentences, change their subjects, and drop the wording entirely if it helps.
+  A long comment may be split into paragraphs, bullet points, or sections, one per topic:
   a comment that reads well matters more than staying close to the original.
 
 In `necessity` and `duplication`, every sentence you do not cut or fix stays exactly as it is,
