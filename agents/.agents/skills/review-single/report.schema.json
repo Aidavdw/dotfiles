@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Review report",
+  "description": "What a reviewer writes, and what an orchestrator merges. scripts/report.py validates and renders it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reviewer", "facts", "rules", "findings", "searched", "not_checked"],
+  "properties": {
+    "reviewer": {
+      "description": "The reviewer's name; a merged report lists every reviewer.",
+      "oneOf": [
+        {"type": "string"},
+        {"type": "array", "items": {"type": "string"}}
+      ]
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "status", "why"],
+        "properties": {
+          "rule": {"type": "string"},
+          "status": {"enum": ["passes", "fails", "n/a"]},
+          "why": {"type": "string"}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "file", "line", "item", "rule", "claim", "evidence", "fix"],
+        "properties": {
+          "severity": {"enum": ["should fix", "consider", "question"]},
+          "file": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1},
+          "item": {"type": "string"},
+          "rule": {"type": "string"},
+          "claim": {"type": "string"},
+          "evidence": {"type": "string"},
+          "fix": {"type": "string"},
+          "id": {"description": "Set by an orchestrator, so that contradicts can refer to it.", "type": "string"},
+          "contradicts": {"description": "Ids of findings that contradict this one.", "type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "searched": {"type": "array", "items": {"type": "string"}},
+    "not_checked": {"type": "array", "items": {"type": "string"}}
+  }
+}
