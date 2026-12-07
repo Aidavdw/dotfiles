@@ -6,4 +6,4 @@ qimgv/.config/qimgv/savedState.conf
 mpd/.mpdscribble/mpdscribble.conf
 mpd/.config/mpd/database
 !CLAUDE.local.md
-/agents/.agents/skills/bench-compare/__pycache__
+__pycache__/
