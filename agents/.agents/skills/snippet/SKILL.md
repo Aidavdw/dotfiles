@@ -8,7 +8,7 @@ Write a short update for the user's boss on what the user got done in the last c
 
 ## Steps
 
-1. Run `~/.claude/skills/snippet/collect.sh`.
+1. Run `~/.agents/skills/snippet/collect.sh`.
    It picks the interval (boundaries are Wednesday and Friday at 20:00, with 4 hours of leeway, so on Wednesday 16:00 it already gives Friday – Wednesday)
    and lists, per repository, every commit authored in it.
    In large shared repositories (like polars) it lists only the user's commits; leave it at that.

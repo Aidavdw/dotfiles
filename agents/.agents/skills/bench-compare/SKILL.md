@@ -10,7 +10,7 @@ or of a commit and the uncommitted changes in the working tree.
 Build both in release mode, prepare the benchmark cases, and stop at the ready banner.
 Only after the user says yes, run `bench.py`, which does all timing and statistics, and report its numbers.
 
-`bench.py` and `bench_harness.py` live next to this file, in `~/.claude/skills/bench-compare/`.
+`bench.py` and `bench_harness.py` live next to this file, in `~/.agents/skills/bench-compare/`.
 Run `bench.py` with `python3`.
 
 ## Guardrails
