@@ -40,8 +40,7 @@ Judge whether the change has the right structure, and say so even when it does.
 
 ## Comments and naming
 
-The bar is the `comments` skill (`~/.claude/skills/comments/SKILL.md`)
-, sections "The one test" and "Never write these"):
+The bar is the comment necessity rules (`~/.claude/skills/comment-necessity/rules.md`):
 a comment says what the code cannot. Report:
 
 - a comment that is wrong, stale, or easy to misread;
