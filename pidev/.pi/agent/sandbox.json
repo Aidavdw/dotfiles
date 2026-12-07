@@ -30,7 +30,9 @@
       "/home",
       "/etc",
       "/fellowship",
-      "/mnt"
+      "/mnt",
+      "/tmp/nvim.aida",
+      "/tmp/Notification Cache/"
     ],
     "allowRead": [
       ".",
@@ -55,8 +57,10 @@
       "*.pem",
       "*.key",
       ".git",
-      "~/.pi/agent/sandbox.json",
-      "~/dotfiles/pidev/.pi/agent/sandbox.json"
+      // Only allow pi to self-modify by deliberately asking to go out of the sandbox.
+      // Otherwise it can make a tool for whatever file and run arbitrary code.
+      "~/.pi/",
+      "~/dotfiles/pidev/.pi"
     ]
   }
 }
