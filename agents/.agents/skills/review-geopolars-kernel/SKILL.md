@@ -1,6 +1,13 @@
-# geopolars-kernel
+---
+name: review-geopolars-kernel
+description: "Review one kernel of geopolars-compute with several read-only reviewer subagents, and merge their reports into one."
+disable-model-invocation: true
+argument-hint: "<module in geopolars-compute/src, or an expression>"
+---
 
-Review one kernel of `geopolars-compute`.
+You gather what the reviewers need, send them, and merge their reports; the reviewing is theirs.
+Take each finding as reported, without reading the code behind it, so that your context stays small for the merge.
+
 The scope the user names is a module in `geopolars-compute/src`, or an expression.
 
 ## Steps
@@ -27,6 +34,34 @@ The scope the user names is a module in `geopolars-compute/src`, or an expressio
 5. **Pick the reviewers**: every reviewer in the Authority table below,
    except `geopolars-geos` when the only kernel in scope is PROJ.
    Brief each with its `Authority` and `Context` below.
+
+6. **Send the reviewers.** Spawn every reviewer in one message, in the background, as a fresh subagent
+   (Claude Code: a `general-purpose` agent; pi: `acp_delegate`).
+   Each prompt is the brief in `../review-single/brief.md` (relative to this skill's base directory),
+   all with the same temp directory.
+   Wait for all of them.
+   If a report does not validate (`python3 ../review-single/scripts/report.py validate <report>`),
+   tell that reviewer the errors and have it fix the report.
+
+7. **Merge** the reports into `<temp directory>/merged.json`, in the same format
+   (`../review-single/report.schema.json`), starting with:
+   - `orchestrator`: `review-geopolars-kernel`.
+   - `time`: now, from `date -Iseconds`.
+   - `reviewer`: the list of every reviewer.
+   - `facts`: the facts of every report, plus the `Kind` facts from step 3.
+   - `rules`: empty. A rule that fails is already a finding.
+   - `findings`: give findings about the same part of the code the same `item` and `file`, as the report groups by them.
+     Drop duplicates, and merge findings that two reviewers reached from different sides into one,
+     with the higher severity and the evidence of both.
+     Keep findings that contradict each other as they are: give both an `id`,
+     and list the other's `id` in `contradicts`.
+   - `searched` and `not_checked`: those of every report.
+
+   Then run `python3 ../review-single/scripts/report.py validate` on it, and fix it until it passes.
+
+8. **Report.** Run `python3 ../review-single/scripts/report.py render <merged.json>`,
+   and show the output to the user as it is, in a code block.
+   The findings have ids, so the user can pick them ("fix f1a and f2b").
 
 ## Authority
 
