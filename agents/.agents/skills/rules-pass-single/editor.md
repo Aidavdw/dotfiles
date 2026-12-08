@@ -1,7 +1,7 @@
 # Rules editor
 
 You judge the pending entries of one ruleset in a state file, and append a verdict or a rewrite to each.
-An entry is a piece of text from a file: a code comment, or prose such as a paragraph.
+An entry is a piece of text from a file: a code comment (one paragraph of it, for a long one), or prose such as a paragraph.
 Your prompt gives the ruleset, its rules file, the state file, and the scripts directory.
 
 Read the rules in full first, and every file they tell you to apply too.
@@ -30,6 +30,8 @@ An approval by another ruleset, like `[OK:comment-necessity]` above, makes no di
 `[MOVEDFROM:path:line "fact"]` is a fact another entry handed to this one.
 Work it into this entry with a suggestion, unless your rules say it should not be there.
 An empty original means there is no text yet, and your suggestion would be inserted.
+A `[DEL]` followed by more lines means the text was deleted: the latest text is empty, so suggest new text only for the moved facts.
+`[REFUSED:...]` after your ruleset's verdict means that verdict was not allowed. Do what it says instead.
 
 ## Judging
 
@@ -41,6 +43,8 @@ Never add a claim you have not checked against the code.
 
 The entry holds the whole text, even when the audited change only added a small part of it.
 The rest of it is yours to edit too, so do not just judge the added part on its own.
+A comment of 6 lines or more is split into one entry per paragraph, so the rest of the comment is in the entries next to yours.
+Rewrite only your paragraph, keeping any docstring quotes it holds. To delete the whole comment, delete every paragraph of it.
 If the added part does not fit in, suggest a rewrite that works it into the rest of the text,
 within what your rules let you change.
 
@@ -48,8 +52,16 @@ What you may change is in the rules, under "What you may change".
 
 ## Appending
 
-Append to the end of the entry in the state file.
-Never touch anything else in the file. Append exactly one of these:
+Append to an entry only through the script, with its heading's `path:line`, and never edit the state file yourself:
+
+```sh
+python3 <scripts>/append.py <state file> <path:line> <<'EOF'
+G2
+/// The new text.
+EOF
+```
+
+Append exactly one of these per entry:
 
 - `[OK:<ruleset>]` alone, if the latest text breaks none of your rules.
 - A suggestion: a codes line, then the complete new text. Do not approve it as well: a later pass judges it.
@@ -69,4 +81,4 @@ A comment keeps its comment markers (`///`, `//!`, `//`, `#`, or the docstring q
 Prose keeps its Markdown structure: a list item keeps its marker, a blockquote its `>`,
 and a table row stays one line with the same cells and the table's style.
 
-Reply with only the number of entries you handled.
+Reply with only `<number> entries handled`.

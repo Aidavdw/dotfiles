@@ -2,6 +2,7 @@
 
 import ast
 import io
+import itertools
 import os
 import re
 import sys
@@ -14,15 +15,16 @@ from pathlib import Path
 REFERENCES = Path(__file__).resolve().parent.parent / "references"
 RULESETS = sorted(p.stem for p in REFERENCES.glob("*.md"))
 CODES = re.compile(r"[A-Z]\d+( [A-Z]\d+)*( \(.*\))?")
-VERDICT = re.compile(r"\[(OK:[\w-]+|DEL|RENAME:.+|MANUAL)\]")
 MOVETO = re.compile(r'\[MOVETO:(.+):(\d+) "(.*)"\]')
-CONTROL = re.compile(r'\[(OK:[\w-]+|DEL|RENAME:.+|MANUAL|MOVEDFROM:.+)\]|\[MOVETO:.+\]( \(linked\))?')
+CONTROL = re.compile(r'\[(OK:[\w-]+|DEL|RENAME:.+|MANUAL|MOVEDFROM:.+|REFUSED:.+)\]|\[MOVETO:.+\]( \(linked\))?')
 HEADER = re.compile(r"## (.+):(\d+)")
 PRAGMA = re.compile(r"#!|#\s*(noqa|type:|pylint:|fmt:|pragma|isort:|mypy:|pyright:|ruff:|-\*-)")
 LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s+")
 HEADING = re.compile(r"\s*#{1,6}(\s|$)")
 TABLE_SEPARATOR = re.compile(r"[\s|:-]+")
 MIN_WORDS = 6
+MIN_SPLIT_LINES = 6
+BARE_MARKER = re.compile(r"\s*(///|//!|//|#)?\s*")
 
 
 @dataclass
@@ -40,14 +42,41 @@ def comment_blocks(path: str) -> list[Block]:
     except (OSError, UnicodeDecodeError):
         return []
     lines = text.splitlines()
+    blocks: list[Block] = []
     if path.endswith(".rs"):
-        return rust_blocks(lines)
+        blocks = rust_blocks(lines)
     if path.endswith(".py"):
         try:
-            return python_blocks(text, lines)
+            blocks = python_blocks(text, lines)
         except (SyntaxError, tokenize.TokenError) as error:
             print(f"warning: skipped {path}: {error}", file=sys.stderr)
-    return []
+    return [part for block in blocks for part in paragraphs(block)]
+
+
+def is_separator(line: str) -> bool:
+    """A blank line, or a comment marker alone: what separates the paragraphs of a comment."""
+    return bool(BARE_MARKER.fullmatch(line))
+
+
+def paragraphs(block: Block) -> list[Block]:
+    """The paragraphs of a comment of MIN_SPLIT_LINES lines or more, each with the item of the whole comment."""
+    if len(block.lines) < MIN_SPLIT_LINES:
+        return [block]
+    parts: list[Block] = []
+    current: Block | None = None
+    fence = False
+    for row, line in enumerate(block.lines, block.start):
+        if "```" in line:
+            fence = not fence
+        if is_separator(line) and not fence:
+            current = None
+            continue
+        if current is None:
+            current = Block(row, [], block.item)
+            parts.append(current)
+        current.lines.append(line)
+    # A closing docstring quote alone, after a blank line, is no paragraph.
+    return [p for p in parts if any(re.search(r"[^\W_]", line) for line in p.lines)]
 
 
 def rust_kind(line: str) -> str | None:
@@ -195,16 +224,25 @@ class Entry:
 
     @property
     def current(self) -> list[str]:
-        """The latest text: the last suggestion, or the original."""
+        """The latest text: the last suggestion, the original, or nothing after a `[DEL]` that stood."""
+        safety = any("SAFETY:" in line for line in self.original)
         runs, run = [], []
         for line in self.body + ["[END]"]:
             if is_control(line) or line == "[END]":
                 if strip_blank(run):
                     runs.append(strip_blank(run))
                 run = []
+                if line == "[DEL]" and not safety:
+                    runs.append([])
             else:
                 run.append(line)
         return runs[-1] if runs else []
+
+    @property
+    def approved(self) -> list[str]:
+        """The text at the last approval by any ruleset, or the original."""
+        oks = [i for i, line in enumerate(self.body) if line.startswith("[OK:")]
+        return Entry(self.path, self.line, self.body[: oks[-1]]).current if oks else self.original
 
     @property
     def last(self) -> str:
@@ -213,22 +251,19 @@ class Entry:
     def is_safety_deleted(self) -> bool:
         return self.last == "[DEL]" and any("SAFETY:" in line for line in self.original)
 
-    def is_finished(self) -> bool:
-        return bool(VERDICT.fullmatch(self.last)) and not self.is_safety_deleted()
-
     def is_done(self, ruleset: str) -> bool:
+        """Whether `ruleset` approved the entry since its last change, or the entry has a final verdict."""
         if self.is_safety_deleted():
             return False
-        return self.last in (f"[OK:{ruleset}]", "[DEL]", "[MANUAL]") or self.last.startswith("[RENAME:")
+        if self.last in ("[DEL]", "[MANUAL]") or self.last.startswith("[RENAME:"):
+            return True
+        # Any other ruleset's suggestion, or a moved-in fact, comes after the approval and voids it.
+        approvals = list(itertools.takewhile(lambda line: line.startswith("[OK:"), reversed(self.body)))
+        return f"[OK:{ruleset}]" in approvals
 
-    def passes(self, ruleset: str) -> int:
-        """Editor passes in `ruleset`: they start after the last approval by another ruleset."""
-        start = 0
-        for i, line in enumerate(self.body):
-            if line.startswith("[OK:") and line != f"[OK:{ruleset}]":
-                start = i + 1
-        segment = self.body[start:]
-        return sum(1 for line in segment if CODES.fullmatch(line) or line == f"[OK:{ruleset}]")
+    def suggestions(self) -> int:
+        """Verdicts other than an approval, by any ruleset."""
+        return sum(1 for line in self.body if CODES.fullmatch(line))
 
     def render(self) -> str:
         return "\n".join([f"## {self.path}:{self.line}", *self.body]) + "\n"
@@ -259,7 +294,7 @@ def write_state(path: str, entries: list[Entry]) -> None:
 
 
 def new_state(entries: list[Entry]) -> str:
-    fd, path = tempfile.mkstemp(prefix="rules-pass-", suffix=".md", dir="/tmp")
+    fd, path = tempfile.mkstemp(prefix="rules-pass-", suffix=".md")  # $TMPDIR, else /tmp
     os.close(fd)
     write_state(path, entries)
     return path

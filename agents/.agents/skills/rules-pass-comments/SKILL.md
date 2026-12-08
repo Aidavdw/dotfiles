@@ -8,7 +8,7 @@ argument-hint: "[scope: files, directories, or a git range] (default: changes si
 Follow `../rules-pass-single/SKILL.md`, relative to this skill's base directory, with these changes:
 
 1. **Collect** once, with text `comments`.
-2. **Run** each ruleset in this order on that one state file, without going back to an earlier one:
+2. **Run** the rulesets in turns on that one state file, in this order:
    `comment-necessity`, `comment-duplication`, `comment-style`.
    `comment-style` also applies `write-like-human`, so that needs no pass of its own.
-3. **Finish** once, after the last ruleset.
+3. **Finish** once, after the last round, passing all three rulesets to `write_back.py`.
