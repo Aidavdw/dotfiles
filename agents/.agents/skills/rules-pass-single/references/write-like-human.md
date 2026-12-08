@@ -33,11 +33,6 @@ Common causes:
 
 Short sentences are fine. Disconnected sentences are not.
 
-Don't chain "the X of Y of Z" **[P2, weight 1]**.
-Split it up, but keep it inside a sentence that says something.
-Try to not have sentences that are 80% symbol names like "`arg1`, where `value_1` is lower than `value_2`" **[P3, weight 1]**.
-Instead, try to group them together. "Filters `arg1` that have a property `value_1 < value_2`".
-
 ### Split a long text into paragraphs
 
 A long text may be split up, and should be when it covers several topics.
@@ -78,6 +73,11 @@ Identifiers keep the American spelling the code already uses.
 
 Name things concretely **[P8, weight 1]**: "the minimum, maximum, null count, and sizes", not "what it records".
 Spell terms out, like "number of distinct values" or "counts the entries that fail a specific test", rather than using a loaded single word.
+
+Don't chain "the X of Y of Z" **[P2, weight 1]**.
+Split it up, but keep it inside a sentence that says something.
+Try to not have sentences that are 80% symbol names like "`arg1`, where `value_1` is lower than `value_2`" **[P3, weight 1]**.
+Instead, try to group them together. "Filters `arg1` that have a property `value_1 < value_2`".
 
 ### Oxford comma
 

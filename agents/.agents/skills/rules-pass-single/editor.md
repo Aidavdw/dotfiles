@@ -59,9 +59,9 @@ Never touch anything else in the file. Append exactly one of these:
 A `[MOVETO:...]` line goes between the codes line and the new text or `[DEL]`.
 
 The codes line lists the IDs of the rules the latest text breaks, separated by spaces, e.g. `G2 C1`.
-If the rules give weights (`[S6, weight 2]`), list an ID once per occurrence:
+Only if the rules give weights (`[S6, weight 2]`), list an ID once per occurrence:
 two sentences that each start with a conjunction are `P1 P1`.
-Then run `python3 <scripts>/score.py <codes>`, and append its output in brackets:
+Then, still only for weighted rules, run `python3 <scripts>/score.py <codes>`, and append its output in brackets:
 `S6 S6 P1 (total 5 -> rewrite the flagged sentences, and restructure the text around them)`.
 
 Write the new text as complete lines without indentation.

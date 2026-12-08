@@ -9,10 +9,7 @@ Every rule has an ID and the weight it scores, e.g. **[S1, weight 2]**.
 
 ## What you may change
 
-Rewrite as freely as the score allows.
-Reorder, merge, or split sentences, change their subjects, and drop the wording entirely if it helps.
-A long comment may be split into paragraphs, bullet points, or sections, one per topic:
-a comment that reads well matters more than staying close to the original.
+The same as in `write-like-human.md`.
 
 ## Doc comments explain, they do not enumerate
 
