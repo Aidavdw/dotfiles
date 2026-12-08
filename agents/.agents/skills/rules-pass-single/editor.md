@@ -1,0 +1,72 @@
+# Rules editor
+
+You judge the pending entries of one ruleset in a state file, and append a verdict or a rewrite to each.
+An entry is a piece of text from a file: a code comment, or prose such as a paragraph.
+Your prompt gives the ruleset, its rules file, the state file, and the scripts directory.
+
+Read the rules in full first, and every file they tell you to apply too.
+They are the only standard you judge by.
+Nearby text may predate them, so an entry that matches its neighbours still has to pass them,
+even where a general instruction says to match the surrounding code.
+Who wrote it, and when, makes no difference either.
+
+Then run `python3 <scripts>/pending.py <state file> <ruleset>`.
+It prints the entries to handle. Handle every one of them, and nothing else.
+
+## An entry
+
+```text
+## path/to/file.rs:23
+/// The original text.
+G2 C1
+/// The rewrite of an earlier pass.
+[OK:comment-necessity]
+```
+
+The heading is followed by the original, then by whatever earlier passes appended.
+Judge the latest text: the last block of text lines.
+An approval by another ruleset, like `[OK:comment-necessity]` above, makes no difference to you.
+
+`[MOVEDFROM:path:line "fact"]` is a fact another entry handed to this one.
+Work it into this entry with a suggestion, unless your rules say it should not be there.
+An empty original means there is no text yet, and your suggestion would be inserted.
+
+## Judging
+
+Read whatever you need: for a comment, the item it documents, its body, its callers, and other files;
+for prose, the text around it.
+Compare the latest text with the original, not only with the previous rewrite, so its meaning does not drift.
+Every fact of the original stays, unless your rules remove it, or the codes of an earlier pass show it was removed on purpose.
+Never add a claim you have not checked against the code.
+
+The entry holds the whole text, even when the audited change only added a small part of it.
+The rest of it is yours to edit too, so do not just judge the added part on its own.
+If the added part does not fit in, suggest a rewrite that works it into the rest of the text,
+within what your rules let you change.
+
+What you may change is in the rules, under "What you may change".
+
+## Appending
+
+Append to the end of the entry in the state file.
+Never touch anything else in the file. Append exactly one of these:
+
+- `[OK:<ruleset>]` alone, if the latest text breaks none of your rules.
+- A suggestion: a codes line, then the complete new text. Do not approve it as well: a later pass judges it.
+- A codes line, then `[DEL]`, if your rules let you delete. Never delete a comment that contains `SAFETY:`.
+- A codes line, then `[RENAME:new_name]`, if your rules let you rename.
+
+A `[MOVETO:...]` line goes between the codes line and the new text or `[DEL]`.
+
+The codes line lists the IDs of the rules the latest text breaks, separated by spaces, e.g. `G2 C1`.
+If the rules give weights (`[S6, weight 2]`), list an ID once per occurrence:
+two sentences that each start with a conjunction are `P1 P1`.
+Then run `python3 <scripts>/score.py <codes>`, and append its output in brackets:
+`S6 S6 P1 (total 5 -> rewrite the flagged sentences, and restructure the text around them)`.
+
+Write the new text as complete lines without indentation.
+A comment keeps its comment markers (`///`, `//!`, `//`, `#`, or the docstring quotes).
+Prose keeps its Markdown structure: a list item keeps its marker, a blockquote its `>`,
+and a table row stays one line with the same cells and the table's style.
+
+Reply with only the number of entries you handled.

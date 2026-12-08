@@ -23,6 +23,10 @@ def replacement(entry: Entry) -> list[str] | None:
     if verdict.startswith("[OK:"):
         return None if entry.current == entry.original else entry.current
     if verdict == "[MANUAL]":
+        if entry.path.endswith(".md"):
+            if entry.original and entry.original[0].lstrip().startswith("|"):
+                return None  # an HTML comment would break the table
+            return ["<!-- FIXME: rewrite", *entry.body, "-->"]
         prefix = "#" if entry.path.endswith(".py") else "//"
         return [f"{prefix} FIXME: rewrite comment"] + [f"{prefix} {line}".rstrip() for line in entry.body]
     return []

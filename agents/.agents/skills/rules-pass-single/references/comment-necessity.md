@@ -3,6 +3,15 @@
 Only add comments that actually add something.
 These rules decide whether a comment, or a sentence in it, should exist at all, and whether it is true.
 
+Text: `comments`.
+
+## What you may change
+
+Delete a comment, cut the sentences the rules reject, or correct a wrong claim.
+When the rules say to rename the item, the verdict is `[RENAME:new_name]`.
+Every sentence you do not cut or fix stays exactly as it is, even if it reads badly:
+the style pass handles that.
+
 ## The Golden Rule
 
 The golden rule to ask yourself is: "Does the comment convey something the code cannot?"

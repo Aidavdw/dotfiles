@@ -3,6 +3,18 @@
 A fact lives in one place.
 These rules find comments that repeat what is already written elsewhere, or what every reader already knows.
 
+Text: `comments`.
+
+## What you may change
+
+Cut, and replace repetitions with references.
+A fact that belongs elsewhere (a C3 central place, or C5) moves there:
+add `[MOVETO:path/to/file.rs:40 "the fact, as one line of plain text"]`, and drop the fact from this comment.
+The line is where the target comment starts, or where a new comment should be inserted.
+The editor of the target writes the fact into its own comment.
+Every sentence you do not cut stays exactly as it is, even if it reads badly:
+the style pass handles that.
+
 ## Document only deviations from convention
 
 Leave out behaviour every reader already expects **[C2]**.

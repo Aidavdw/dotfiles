@@ -1,4 +1,4 @@
-"""Comment extraction and the state file format shared by the audit-comments scripts."""
+"""Text extraction and the state file format shared by the rules-pass scripts."""
 
 import ast
 import io
@@ -11,18 +11,23 @@ import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MODES = ("necessity", "duplication", "style")
+REFERENCES = Path(__file__).resolve().parent.parent / "references"
+RULESETS = sorted(p.stem for p in REFERENCES.glob("*.md"))
 CODES = re.compile(r"[A-Z]\d+( [A-Z]\d+)*( \(.*\))?")
-VERDICT = re.compile(r"\[(OK:\w+|DEL|RENAME:.+|MANUAL)\]")
+VERDICT = re.compile(r"\[(OK:[\w-]+|DEL|RENAME:.+|MANUAL)\]")
 MOVETO = re.compile(r'\[MOVETO:(.+):(\d+) "(.*)"\]')
-CONTROL = re.compile(r'\[(OK:\w+|DEL|RENAME:.+|MANUAL|MOVEDFROM:.+)\]|\[MOVETO:.+\]( \(linked\))?')
+CONTROL = re.compile(r'\[(OK:[\w-]+|DEL|RENAME:.+|MANUAL|MOVEDFROM:.+)\]|\[MOVETO:.+\]( \(linked\))?')
 HEADER = re.compile(r"## (.+):(\d+)")
 PRAGMA = re.compile(r"#!|#\s*(noqa|type:|pylint:|fmt:|pragma|isort:|mypy:|pyright:|ruff:|-\*-)")
+LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s+")
+HEADING = re.compile(r"\s*#{1,6}(\s|$)")
+TABLE_SEPARATOR = re.compile(r"[\s|:-]+")
+MIN_WORDS = 6
 
 
 @dataclass
 class Block:
-    """A comment in a source file, with the lines of the item it documents, if any."""
+    """A piece of text in a file: a comment with the lines of the item it documents, if any, or a prose unit."""
 
     start: int
     lines: list[str]
@@ -104,6 +109,57 @@ def docstring_node(node: ast.AST) -> ast.Expr | None:
     return None
 
 
+def prose_blocks(path: str) -> list[Block]:
+    """The paragraphs, list items, and table rows of a Markdown file that have more than 5 words."""
+    # shortcut: line-based, so indented code blocks and setext heading underlines read as paragraphs; use a Markdown parser if that bites.
+    if not path.endswith(".md"):
+        return []
+    try:
+        lines = Path(path).read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    start = 0
+    if lines and lines[0].strip() == "---":
+        start = next((i + 1 for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    units: list[Block] = []
+    current: Block | None = None
+    fence = None
+    for row, line in enumerate(lines[start:], start + 1):
+        s = line.strip()
+        if fence:
+            fence = None if s.startswith(fence) else fence
+            continue
+        if s.startswith(("```", "~~~")):
+            fence, current = s[:3], None
+            continue
+        if not s or HEADING.match(line) or s.startswith("|"):
+            current = None
+            if s.startswith("|") and not TABLE_SEPARATOR.fullmatch(s):
+                units.append(Block(row, [line]))
+            continue
+        if current is None or LIST_ITEM.match(line):
+            current = Block(row, [])
+            units.append(current)
+        current.lines.append(line)
+    return [b for b in units if is_long(b.lines)]
+
+
+def is_long(lines: list[str]) -> bool:
+    """Whether the text, or for a table row any one cell, has more than 5 words."""
+    if lines[0].lstrip().startswith("|"):
+        return max(word_count(cell) for cell in lines[0].split("|")) >= MIN_WORDS
+    return word_count(" ".join(lines)) >= MIN_WORDS
+
+
+def word_count(text: str) -> int:
+    """Counts the tokens with a letter or digit, so list markers, `>`, and `|` don't count."""
+    return sum(1 for token in text.split() if re.search(r"[^\W_]", token))
+
+
+FINDERS = {"comments": comment_blocks, "prose": prose_blocks}
+EXTENSIONS = {"comments": (".rs", ".py"), "prose": (".md",)}
+
+
 def sole_docstrings(path: str) -> set[int]:
     """Lines of the docstrings that are the only statement of their body, so deleting them needs a `...`."""
     tree = ast.parse(Path(path).read_text())
@@ -160,19 +216,19 @@ class Entry:
     def is_finished(self) -> bool:
         return bool(VERDICT.fullmatch(self.last)) and not self.is_safety_deleted()
 
-    def is_done(self, mode: str) -> bool:
+    def is_done(self, ruleset: str) -> bool:
         if self.is_safety_deleted():
             return False
-        return self.last in (f"[OK:{mode}]", "[DEL]", "[MANUAL]") or self.last.startswith("[RENAME:")
+        return self.last in (f"[OK:{ruleset}]", "[DEL]", "[MANUAL]") or self.last.startswith("[RENAME:")
 
-    def passes(self, mode: str) -> int:
-        """Editor passes in `mode`: they start after the last approval by another mode."""
+    def passes(self, ruleset: str) -> int:
+        """Editor passes in `ruleset`: they start after the last approval by another ruleset."""
         start = 0
         for i, line in enumerate(self.body):
-            if line.startswith("[OK:") and line != f"[OK:{mode}]":
+            if line.startswith("[OK:") and line != f"[OK:{ruleset}]":
                 start = i + 1
         segment = self.body[start:]
-        return sum(1 for line in segment if CODES.fullmatch(line) or line == f"[OK:{mode}]")
+        return sum(1 for line in segment if CODES.fullmatch(line) or line == f"[OK:{ruleset}]")
 
     def render(self) -> str:
         return "\n".join([f"## {self.path}:{self.line}", *self.body]) + "\n"
@@ -203,7 +259,7 @@ def write_state(path: str, entries: list[Entry]) -> None:
 
 
 def new_state(entries: list[Entry]) -> str:
-    fd, path = tempfile.mkstemp(prefix="comments-", suffix=".md", dir="/tmp")
+    fd, path = tempfile.mkstemp(prefix="rules-pass-", suffix=".md", dir="/tmp")
     os.close(fd)
     write_state(path, entries)
     return path
