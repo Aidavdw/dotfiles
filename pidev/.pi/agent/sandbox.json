@@ -6,11 +6,9 @@
   "allowBrowserProcess": true,
   "network": {
     "allowLocalBinding": true,
-    // if true it could read keyring off dbus
     "allowAllUnixSockets": false,
     "allowUnauthenticatedSocksProxy": true,
     "disabled": false,
-    // Could push to github
     "allowSSHAgentSocket": false,
     "allowedDomains": [
       "*.google.com",
@@ -44,7 +42,8 @@
       "~/.gitconfig",
       "~/.cache/bench-compare",
       "~/.local/bin",
-      "~/.pi/agent"
+      "~/.pi/agent",
+      "~/.agents/skills"
     ],
     "allowWrite": [
       ".",
@@ -57,9 +56,14 @@
       "*.pem",
       "*.key",
       ".git",
-      // Only allow pi to self-modify by deliberately asking to go out of the sandbox.
-      // Otherwise it can make a tool for whatever file and run arbitrary code.
-      "~/.pi/",
+      "~/.pi/agent/bin",
+      "~/.pi/agent/extensions",
+      "~/.pi/agent/compact-tools.json",
+      "~/.pi/agent/sandbox.json",
+      "~/.pi/agent/settings.json",
+      "~/.pi/agent/install",
+      "~/.pi/agent/npm",
+      "~/.pi/agent/git",
       "~/dotfiles/pidev/.pi"
     ]
   }
