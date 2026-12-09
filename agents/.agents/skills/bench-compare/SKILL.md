@@ -38,8 +38,7 @@ Nothing in it is ever deleted, apart from `inputs/`: the user cleans it up manua
 
 ```text
 <repo>/
-  target/        the CARGO_TARGET_DIR shared by both sides
-  before/        src/ (the sources), wheels/, site/ (unpacked wheels), bin/
+  before/        src/ (the sources), target/ (its CARGO_TARGET_DIR), wheels/, site/ (unpacked wheels), bin/
   after/         the same for the after side
   cases/         one script per case
   inputs/        the cached input of each case, removed by a run that succeeds
@@ -47,10 +46,10 @@ Nothing in it is ever deleted, apart from `inputs/`: the user cleans it up manua
   uncommitted/   the spec, results and log of each run of uncommitted changes, until they are committed
 ```
 
-The shared target dir builds the dependencies once.
-Cargo keys workspace crates by their path, so each side keeps its own incremental build.
-Its uplifted artefacts (e.g. `target/release/<bin>`) are shared though,
-so build the sides one after the other, and copy each side's artefacts out before building the next.
+Each side has its own target dir, so each keeps its own incremental build.
+Never share one between the sides: cargo keys workspace crates by their path relative to the workspace root,
+which is the same on both sides, and decides freshness by modification time,
+so the second side can come out "fresh" with the first side's artefacts.
 
 ## Steps
 
@@ -94,7 +93,7 @@ so build the sides one after the other, and copy each side's artefacts out befor
 
 3. **Build both sides in release mode, one after the other.**
    Run builds in the background, as a polars build can take a long time.
-   Always set `CARGO_TARGET_DIR=~/.cache/bench-compare/<repo>/target`.
+   Always set `CARGO_TARGET_DIR=~/.cache/bench-compare/<repo>/<side>/target`.
    Clear a side's `wheels/` before building it, and replace its `site/` with the unpacked wheels
    (`python3 -m zipfile -e <wheel> <side>/site`).
 
@@ -122,7 +121,7 @@ so build the sides one after the other, and copy each side's artefacts out befor
      Modules to check: `geopolars` below `<side>/site`.
 
    **Anything else:** use the project's `release` profile (`cargo build --release`, `maturin build --release`, ...),
-   and copy the binaries a case runs into `<side>/bin/` before building the other side.
+   and copy the binaries a case runs into `<side>/bin/`.
 
    Done when both sides are built, and a build failure has been reported and resolved with the user.
 
