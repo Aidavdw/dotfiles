@@ -6,9 +6,10 @@ Allocation, passes and vectorising are for `performance`, and helpers for `helpe
 
 ## Method
 
-1. **Shape.** Name the shape of the kernel, from the guide for its kind,
-   and the module the guide names as closest.
-   PROJ has the native shape "Rewriting the coordinates".
+1. **Shape.** Take the kernel's kind from its `Kind` in `Context`, and pick the shape from that kind's guide only:
+   the native guide for a native kernel, the GEOS guide for a GEOS kernel.
+   PROJ uses the native guide, with the shape "Rewriting the coordinates".
+   Name the shape, and the module the guide names as closest.
    Put the shape in `facts`, as `"Shape": "<shape> (closest: <module>)"`.
    If no shape fits, that is a *question*.
 2. **Diff.** Compare the kernel against the sketch of its shape, rule by rule:

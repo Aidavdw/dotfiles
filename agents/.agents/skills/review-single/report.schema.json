@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Review report",
-  "description": "What a reviewer writes, and what an orchestrator merges. scripts/report.py validates and renders it.",
+  "description": "What a reviewer writes, and what an orchestrator merges. scripts/report.py validates it and renders it as Markdown.",
   "type": "object",
   "additionalProperties": false,
   "required": ["time", "reviewer", "facts", "rules", "findings", "searched", "not_checked"],
@@ -37,15 +37,16 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["severity", "file", "line", "item", "rule", "claim", "evidence", "fix"],
+        "required": ["severity", "file", "line", "item", "summary", "rule", "claim", "evidence", "fix"],
         "properties": {
           "severity": {"enum": ["should fix", "consider", "question"]},
           "file": {"type": "string"},
           "line": {"type": "integer", "minimum": 1},
           "item": {"type": "string"},
+          "summary": {"description": "One high-level sentence in plain words, naming no code.", "type": "string"},
           "rule": {"type": "string"},
           "claim": {"type": "string"},
-          "evidence": {"type": "string"},
+          "evidence": {"description": "One piece of evidence per item.", "type": "array", "minItems": 1, "items": {"type": "string"}},
           "fix": {"type": "string"},
           "id": {"description": "Set by an orchestrator, so that contradicts can refer to it.", "type": "string"},
           "contradicts": {"description": "Ids of findings that contradict this one.", "type": "array", "items": {"type": "string"}}

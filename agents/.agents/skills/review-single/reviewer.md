@@ -30,9 +30,10 @@ Write one JSON object to the `Report` path, following `report.schema.json` next 
   - `file` (relative to the checkout) and `line`;
   - `item`: the part of the code the finding is about, as a short header the report groups findings under:
     its name, and what it is when the name does not say (e.g. "`check_coords`, the helper that validates inputs");
+  - `summary`: one high-level sentence in plain words, naming no code (no `symbol_names`), e.g. "Does not take a view where it could.";
   - `rule`: the rule it breaks, with its document and section;
-  - `claim`: a one-line headline;
-  - `evidence`: the code, doc, or run (input and output) that proves it;
+  - `claim`: what is wrong, in a sentence or two, naming the code;
+  - `evidence`: the code, doc, or run (input and output) that proves it, as a list with one piece per item (a `file:line` and its code, a doc quote, or a run), not one string joined by `;`;
   - `fix`: one sentence.
 - `searched`: what you searched for, when your rules ask for it.
 - `not_checked`: what you could not check, and why.

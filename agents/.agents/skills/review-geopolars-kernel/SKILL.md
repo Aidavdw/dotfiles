@@ -32,8 +32,9 @@ The scope the user names is a module in `geopolars-compute/src`, or an expressio
 4. **Wait for the build.** If `make test` fails, stop: tell the user why, and send no reviewers.
 
 5. **Pick the reviewers**: every reviewer in the Authority table below,
-   except `geopolars-geos` when the only kernel in scope is PROJ.
-   Brief each with its `Authority` and `Context` below.
+   except `geopolars-geos` unless a GEOS kernel is in scope.
+   Brief each with its `Authority` and `Context` below,
+   and put the `Kind` of every kernel in scope from step 3 in every reviewer's `Context`.
 
 6. **Send the reviewers.** Spawn every reviewer in one message, in the background, as a fresh subagent
    (Claude Code: a `general-purpose` agent; pi: `acp_delegate`).
@@ -52,15 +53,16 @@ The scope the user names is a module in `geopolars-compute/src`, or an expressio
    - `rules`: empty. A rule that fails is already a finding.
    - `findings`: give findings about the same part of the code the same `item` and `file`, as the report groups by them.
      Drop duplicates, and merge findings that two reviewers reached from different sides into one,
-     with the higher severity and the evidence of both.
+     with the higher severity, the evidence items of both, and one `summary` that covers both.
      Keep findings that contradict each other as they are: give both an `id`,
      and list the other's `id` in `contradicts`.
    - `searched` and `not_checked`: those of every report.
 
    Then run `python3 ../review-single/scripts/report.py validate` on it, and fix it until it passes.
 
-8. **Report.** Run `python3 ../review-single/scripts/report.py render <merged.json>`,
-   and show the output to the user as it is, in a code block.
+8. **Report.** Run `python3 ../review-single/scripts/report.py render <merged.json> > <temp directory>/merged.md`.
+   Do not show the report in the chat: give the user the path of the Markdown only.
+   If you have the `open-in-zathura` tool, open it with that too; else tell the user to open the file.
    The findings have ids, so the user can pick them ("fix f1a and f2b").
 
 ## Authority

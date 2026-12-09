@@ -19,5 +19,7 @@ Paths below are relative to this skill's base directory.
    (Claude Code: a `general-purpose` agent; pi: `acp_delegate`), and wait for it.
    Its prompt is the brief in `brief.md`: the `Scope`, `Authority` and `Context` are what the user named.
 
-4. **Render** with `python3 scripts/report.py render <report>`, and show the output to the user as it is, in a code block.
+4. **Render** with `python3 scripts/report.py render <report> > <report>.md`.
+   Do not show the report in the chat: give the user the path of the Markdown only.
+   If you have the `open-in-zathura` tool, open it with that too; else tell the user to open the file.
    If the report does not validate, tell the reviewer the errors and have it fix the report.

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Validate a review report against ../report.schema.json, or render it as indented text.
+"""Validate a review report against ../report.schema.json, or render it as Markdown.
 
 Usage: report.py validate <report.json>
        report.py render <report.json>
 """
 
 import json
+import re
 import sys
 
 SEVERITIES = ["should fix", "consider", "question"]
 STATUSES = ["passes", "fails", "n/a"]
-FINDING_REQUIRED = ["severity", "file", "line", "item", "rule", "claim", "evidence", "fix"]
+FINDING_REQUIRED = ["severity", "file", "line", "item", "summary", "rule", "claim", "evidence", "fix"]
 FINDING_OPTIONAL = ["id", "contradicts"]
 TOP = ["time", "reviewer", "facts", "rules", "findings", "searched", "not_checked"]
 
@@ -62,9 +63,11 @@ def errors(report):
         line = f.get("line", 1)
         if not isinstance(line, int) or isinstance(line, bool) or line < 1:
             errs.append(f"{where}.line must be a positive integer")
-        for k in ["file", "item", "rule", "claim", "evidence", "fix", "id"]:
+        for k in ["file", "item", "summary", "rule", "claim", "fix", "id"]:
             if k in f and not isinstance(f[k], str):
                 errs.append(f"{where}.{k} must be a string")
+        if "evidence" in f and not (isinstance(f["evidence"], list) and f["evidence"] and all(isinstance(e, str) for e in f["evidence"])):
+            errs.append(f"{where}.evidence must be a non-empty list of strings")
         if "contradicts" in f and not (isinstance(f["contradicts"], list) and all(isinstance(c, str) for c in f["contradicts"])):
             errs.append(f"{where}.contradicts must be a list of ids")
 
@@ -90,13 +93,18 @@ def letters(i):
     return s
 
 
+def cell(value):
+    return value.replace("|", "\\|").replace("\n", "<br>")
+
+
 def render(report):
     reviewers = report["reviewer"] if isinstance(report["reviewer"], list) else [report["reviewer"]]
-    out = [f"Review by {', '.join(reviewers)}"]
+    rows = [("Reviewers", ", ".join(reviewers))]
     if "orchestrator" in report:
-        out.append(f"  Orchestrator: {report['orchestrator']}")
-    out.append(f"  Time: {report['time']}")
-    out += [f"  {name}: {value}" for name, value in report["facts"].items()]
+        rows.append(("Orchestrator", report["orchestrator"]))
+    rows.append(("Time", report["time"]))
+    rows += report["facts"].items()
+    out = ["| Field | Value |", "|---|---|"] + [f"| {cell(k)} | {cell(v)} |" for k, v in rows]
 
     # Group by the part of the code; the group with the most urgent finding comes first.
     groups = {}
@@ -109,28 +117,34 @@ def render(report):
     labels = {}
     for n, g in enumerate(order, 1):
         for i, f in enumerate(groups[g]):
-            labels[id(f)] = f"{ICONS[f['severity']]} {f['severity']} (f{n}{letters(i)}):"
-    ids = {f["id"]: labels[id(f)].split("(")[1].split(")")[0] for f in report["findings"] if "id" in f}
-    width = max(map(len, labels.values()), default=0)
+            labels[id(f)] = f"f{n}{letters(i)}"
+    ids = {f["id"]: labels[id(f)] for f in report["findings"] if "id" in f}
 
     if not report["findings"]:
         out += ["", "Nothing found."]
     for item, file in order:
-        out += ["", f"{item}  {file}"]
+        # "`name`, what it is": the name is the heading, the rest a line under it.
+        name, sep, what = re.match(r"((?:`[^`]*`|[^,`])*)(, )?(.*)", item, re.S).groups()
+        if not sep:
+            name, what = item, ""
+        out += ["", "---", "", f"# {name}"] + ([what] if what else []) + [f"in `{file}`"]
         for f in groups[(item, file)]:
-            label = labels[id(f)]
-            out.append(f"  - {label}{' ' * (width - len(label))}  {f['claim']}")
-            detail = [f"{file}:{f['line']}  ·  {f['rule']}"]
-            evidence = f["evidence"].splitlines() or [""]
-            detail += [f"Evidence: {evidence[0]}"] + [f"          {line}" for line in evidence[1:]]
-            detail.append(f"Fix: {f['fix']}")
+            out += ["", f"## {ICONS[f['severity']]} {f['severity']} ({labels[id(f)]}): {f['summary']}",
+                    f"Where: `{file}:{f['line']}`"]
+            sections = [
+                ("Explanation", f["claim"]),
+                ("Fix", f["fix"]),
+                ("Reference", f["rule"]),
+                ("Evidence", "\n".join(f"- {e}" for e in f["evidence"])),
+            ]
             if f.get("contradicts"):
-                detail.append(f"Contradicts: {', '.join(ids[c] for c in f['contradicts'])}")
-            out += [f"      {line}" for line in detail]
+                sections.append(("Contradicts", ", ".join(ids[c] for c in f["contradicts"])))
+            for title, text in sections:
+                out += ["", f"### {title}", text]
 
     for key, title in (("not_checked", "Not checked"), ("searched", "Searched")):
         if report[key]:
-            out += ["", title] + [f"  - {s}" for s in report[key]]
+            out += ["", "---", "", f"# {title}"] + [f"- {s}" for s in report[key]]
     return "\n".join(out) + "\n"
 
 

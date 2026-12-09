@@ -5,7 +5,8 @@ from report import errors, letters, render
 
 FINDING = {
     "severity": "consider", "file": "src/a.rs", "line": 3, "item": "area",
-    "rule": "guide § Passes", "claim": "Two passes.", "evidence": "x\ny", "fix": "Fuse them.",
+    "summary": "Reads the data twice.",
+    "rule": "guide § Passes", "claim": "Two passes.", "evidence": ["x", "y"], "fix": "Fuse them.",
 }
 REPORT = {
     "orchestrator": "geopolars-kernel",
@@ -32,21 +33,29 @@ class Test(unittest.TestCase):
         bad["findings"][0]["severity"] = "nit"
         bad["findings"][1]["line"] = 0
         bad["findings"][2]["contradicts"] = ["nope"]
+        bad["findings"][2]["evidence"] = "x; y"
         del bad["searched"]
         self.assertEqual(len(errors(bad)), 1)  # a missing top-level field stops the rest
         bad["searched"] = []
-        self.assertEqual(len(errors(bad)), 3)
+        self.assertEqual(len(errors(bad)), 4)
 
     def test_render_groups_by_urgency_then_severity(self):
         out = render(REPORT)
         self.assertLess(out.index("src/b.rs"), out.index("src/a.rs"))
-        self.assertIn("  - \uf057 should fix (f1a):  Two passes.", out)
-        self.assertIn("  - \uf0eb consider (f2a):    Two passes.", out)
-        self.assertIn("  - \uf059 question (f2b):    Two passes.", out)
-        self.assertIn("Contradicts: f1a", out)
-        self.assertIn("Contradicts: f2a", out)
+        self.assertIn("## \uf057 should fix (f1a): Reads the data twice.\nWhere: `src/b.rs:9`\n\n### Explanation\nTwo passes.\n", out)
+        self.assertIn("## \uf0eb consider (f2a)", out)
+        self.assertIn("## \uf059 question (f2b)", out)
+        self.assertIn("### Contradicts\nf1a", out)
+        self.assertIn("### Contradicts\nf2a", out)
+        self.assertIn("### Evidence\n- x\n- y", out)
         self.assertNotIn("Not checked", out)
-        self.assertIn("  Orchestrator: geopolars-kernel\n  Time: 2026-12-07T16:35:00+01:00\n", out)
+        self.assertIn("| Orchestrator | geopolars-kernel |\n| Time | 2026-12-07T16:35:00+01:00 |\n", out)
+
+    def test_render_item_heading(self):
+        f = dict(FINDING, item="`f(a, b)`, the helper | x")
+        out = render(dict(REPORT, findings=[f], facts={"a|b": "c"}))
+        self.assertIn("# `f(a, b)`\nthe helper | x\nin `src/a.rs`\n", out)
+        self.assertIn("| a\\|b | c |", out)
 
     def test_single_report_has_no_orchestrator(self):
         single = {k: v for k, v in REPORT.items() if k != "orchestrator"}
