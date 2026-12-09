@@ -48,7 +48,8 @@
     "allowWrite": [
       ".",
       "/tmp",
-      "~/.pi/agent/pi-plan-mode"
+      "~/.pi/agent/pi-plan-mode",
+      "/home/aida/.cache/bench-compare"
     ],
     "denyWrite": [
       ".env",
