@@ -1,0 +1,8 @@
+#!/bin/sh
+# pi wrapper: in the sandbox (SANDBOX_RUNTIME set) uv gets no network and no cache (~/.cache/uv is read-only),
+# so it can use an already-synced .venv but never install or update anything.
+[ -z "$SANDBOX_RUNTIME" ] && exec /usr/bin/uv "$@"
+UV_OFFLINE=1 UV_NO_CACHE=1 /usr/bin/uv "$@"
+rc=$?
+[ $rc -ne 0 ] && echo "note: in this sandbox uv is wrapped to run with UV_OFFLINE=1 UV_NO_CACHE=1: it can only use packages already installed in the .venv. If a package is missing or the env is out of date, stop and tell the user which package; installing is their job. Do not retry outside the sandbox." >&2
+exit $rc
