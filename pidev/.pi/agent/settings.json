@@ -33,7 +33,8 @@
         "-skills/misc/migrate-to-shoehorn/SKILL.md",
         "-skills/misc/scaffold-exercises/SKILL.md"
       ]
-    }
+    },
+    "npm:@juicesharp/rpiv-todo"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.7.0",
