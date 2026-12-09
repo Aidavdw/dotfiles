@@ -1,7 +1,6 @@
 ---
 name: bench-compare
 description: "Benchmark a change before and after: release builds of both sides, randomised interleaved runs, and a report of the medians ± standard deviation and the change between them. Use whenever performance numbers comparing two commits, or a commit and uncommitted changes, are needed."
-argument-hint: "[target: a commit, a branch, <a>..<b>, or worktree] [what to benchmark] (default: the current branch, cases proposed from the diff)"
 disable-model-invocation: true
 ---
 
@@ -27,6 +26,8 @@ Run `bench.py` with `python3`.
 ## Sandbox
 
 Everything here runs inside the sandbox.
+The sandbox kills whatever a bash call leaves running when it returns, so never start anything with `&` or `nohup`:
+run it in the foreground, or with `bash_background` (see step 8).
 `~/.cache/bench-compare` is writable, `.git` is not, so the sources come from `git archive`, never from a worktree.
 Builds must work offline.
 If cargo or maturin needs to download something, stop and ask before running that step unsandboxed.
@@ -56,6 +57,8 @@ so the second side can come out "fresh" with the first side's artefacts.
 1. **Settle the two sides.**
    First run `python3 bench.py adopt ~/.cache/bench-compare/<repo>`, which files away earlier runs of uncommitted changes
    that have since been committed (see step 10).
+   If it says a spec was never run, or `~/.cache/bench-compare/<repo>/` already has a spec for the same two sides,
+   reuse that spec once you have checked that its cases still fit the diff, instead of writing a new one.
 
    The argument is one of:
 
@@ -91,20 +94,24 @@ so the second side can come out "fresh" with the first side's artefacts.
    Sync it right before building it, and do not touch the repo afterwards,
    so that the build matches the fingerprint.
 
-3. **Build both sides in release mode, one after the other.**
-   Run builds in the background, as a polars build can take a long time.
-   Always set `CARGO_TARGET_DIR=~/.cache/bench-compare/<repo>/<side>/target`.
-   Clear a side's `wheels/` before building it, and replace its `site/` with the unpacked wheels
-   (`python3 -m zipfile -e <wheel> <side>/site`).
+3. **Build both sides in release mode, at the same time.**
+   Run `python3 bench.py build ~/.cache/bench-compare/<repo> '<command>'` in the foreground, with a timeout of 3600 s,
+   as a polars build can take a long time.
+   It runs `<command>` with bash in each side's `src/` (or `--cwd <dir>` below it), both sides at once,
+   with `SIDE_DIR` set to the side's directory, `WHEELS` to its cleared `wheels/`,
+   and `CARGO_TARGET_DIR` to its own `target/`.
+   Then it replaces each side's `site/` with its unpacked wheels.
+   Each side's output goes to `<side>/build.log`; for a side that failed, it prints the last lines.
+   One side failing does not stop the other: fix the cause, and rebuild only that side with `--side <side>`.
+   Write the command for the project at hand; the notes below say what it needs.
 
-   **polars** (`<side>` is `~/.cache/bench-compare/polars/<side>`; run from `<side>/src`):
+   **polars** (`<side>` is `~/.cache/bench-compare/polars/<side>`):
 
    - Get the flags the Makefile would use:
      `make -s --no-print-directory --eval 'bench-flags: ; @echo "$(RUSTFLAGS)"' bench-flags`,
-     and the same with `$(CFLAGS)`.
-   - Run `~/polars/.venv/bin/python tools/update-cargo-env.py` with those `RUSTFLAGS` and `CFLAGS` set.
-   - Run `~/polars/.venv/bin/maturin build -m py-polars/runtime/polars-runtime-32/Cargo.toml --features backtrace_filter --profile nodebug-release --out <side>/wheels`,
-     with the same flags set.
+     and the same with `$(CFLAGS)`, and export them.
+   - Run `~/polars/.venv/bin/python tools/update-cargo-env.py`.
+   - Run `~/polars/.venv/bin/maturin build -m py-polars/runtime/polars-runtime-32/Cargo.toml --features backtrace_filter --profile nodebug-release --out "$WHEELS"`.
    - The Python package is pure Python and comes straight from `<side>/src/py-polars/src`.
    - Interpreter: `~/polars/.venv/bin/python`.
      Side environment: `PYTHONPATH=<side>/src/py-polars/src:<side>/site` and `POLARS_FORCE_PKG=32`.
@@ -115,13 +122,16 @@ so the second side can come out "fresh" with the first side's artefacts.
    - Both sides run against the polars already installed in `~/geopolars/.venv`.
      The polars `rev` in each side's `Cargo.toml` must therefore equal the hash in the name of `~/geopolars/.polars/.rev-<hash>`.
      If any of the three differ, stop and tell the user.
-   - Run `~/geopolars/.venv/bin/maturin build --release --out <side>/wheels` from `<side>/src/geopolars`.
+   - Run `~/geopolars/.venv/bin/maturin build --release --out "$WHEELS"`, with `--cwd geopolars`.
    - Interpreter: `~/geopolars/.venv/bin/python`.
      Side environment: `PYTHONPATH=<side>/site`.
      Modules to check: `geopolars` below `<side>/site`.
 
    **Anything else:** use the project's `release` profile (`cargo build --release`, `maturin build --release`, ...),
-   and copy the binaries a case runs into `<side>/bin/`.
+   and copy the binaries a case runs into `"$SIDE_DIR/bin/"`.
+
+   A build after an earlier one of the same side should be incremental.
+   If it rebuilds nearly everything, tell the user.
 
    Done when both sides are built, and a build failure has been reported and resolved with the user.
 
@@ -172,6 +182,11 @@ so the second side can come out "fresh" with the first side's artefacts.
      which is why the plan must stay minimal.
 
    Every case runs on both engines, as two entries in the spec.
+
+   Reuse a case in `cases/` when it measures what you need.
+   If it no longer runs against the current code (e.g. an import that moved), update it in place;
+   older specs that use it need not run any more.
+   If the fix would change what it measures, write a new case instead.
    Anything that is not a Python polars query is timed as the wall-clock time of the whole process.
 
 5. **Write `spec.json`.**
@@ -198,6 +213,7 @@ so the second side can come out "fresh" with the first side's artefacts.
    }
    ```
 
+   - `description` is optional: one line on what the case measures, for the ready banner.
    - A case with an `engine` is timed by `bench_harness`.
      One without is timed as the wall-clock time of the whole process.
    - `{name}` in `argv` is replaced by the side's `vars[name]`, and `{scale}` by the calibrated scale.
@@ -216,7 +232,8 @@ so the second side can come out "fresh" with the first side's artefacts.
    From the time each process spends outside its timed runs (starting up, importing, building the input),
    it estimates how long `bench.py run` will take, with the fewest and the most rounds.
    The estimate assumes loading the input at full scale costs about as much as at the smoke scale,
-   so it is too low for a case that builds an expensive input in every process, without `build_input`.
+   so it is too low for a case that builds its input in every process, without `build_input`.
+   It warns about such cases: move building the input into `build_input`.
    This is not a benchmark: never report its times, only the estimate.
    It also warns when a case's starting scale is too small for calibration to start from,
    with a scale to start from instead.
@@ -232,8 +249,12 @@ so the second side can come out "fresh" with the first side's artefacts.
    - the 1-minute load average is above 2.0;
    - one core was more than 50% busy over a second (the sandbox hides other processes, so this stands in for a busy process).
 
+   A high load with no busy core is usually your own build or smoke test, which has just ended:
+   it says so, and a check a minute later is usually clean.
+
    Then send the user one message with:
-   the two sides (a commit hash, or the working tree on `HEAD`), the build profile, every case (its expression, input, engines and starting scale),
+   the two sides (a commit hash, or the working tree on `HEAD`), the build profile,
+   every case (its `description` or expression, input, engines and starting scale),
    the estimated duration from the smoke test, every warning from the check in full, and on the last line:
 
    ```text
@@ -244,8 +265,10 @@ so the second side can come out "fresh" with the first side's artefacts.
    If there were warnings, the user may want you to check again first.
 
 8. **Run.**
-   Run `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` in the background,
-   with its output in a log file (see below).
+   Run `python3 bench.py check` again, right before the run.
+   If it warns about something the banner did not, tell the user and wait.
+   Then start `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` with `bash_background`,
+   with its output in a log file next to the spec (see below).
    It starts with one discarded warm-up per side at a small scale, as the first process after a build pays for cold caches.
    Then, per case, it:
 
@@ -261,18 +284,15 @@ so the second side can come out "fresh" with the first side's artefacts.
 
    After the case that takes it past 25%, 50% and 75% of the cases,
    it prints a line starting with `PROGRESS`, with the time left at the pace so far.
-   To see these while it runs, send its output to a log file, never through a pipe such as `tail`,
-   which holds everything back until it ends:
 
-   ```bash
-   python3 bench.py run <spec.json> > <spec>.log 2>&1
+   ```text
+   bash_background  command: python3 bench.py run <spec.json>   log: <spec>.log
+   tail             path: <spec>.log   pattern: ^PROGRESS|^error:|Traceback   timeout_s: 1800
    ```
 
-   Then watch the log with the Monitor tool,
-   for `tail -n +1 -F <spec>.log | grep --line-buffered -E '^PROGRESS|^error:|Traceback'`,
-   with its longest timeout, and arm it again whenever it expires before the run ends.
+   Call `tail` again after each line it returns, and whenever it times out, until it reports the job's exit.
    Pass each `PROGRESS` line on to the user in one short sentence.
-   Stop the monitor once the run has finished, and read the report from the log.
+   Then read the report from the log.
 
    If it fails, fix the cause, and decide whether the fix changes the benchmark the user said yes to:
    its sides, its cases, or their input or engines.

@@ -3,6 +3,7 @@
 
 bench.py sync <repo> <ref|worktree> <dest> [--include <untracked file>]...
 bench.py adopt <cache dir>
+bench.py build <cache dir> [--cwd <subdir>] [--side before|after] -- <command>
 bench.py smoke <spec.json>
 bench.py check
 bench.py run <spec.json>
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -56,6 +58,8 @@ MIN_GROWTH_EXPONENT = 0.2
 ESTIMATED_CALIBRATION_PROCESSES = 2
 
 SMOKE_SCALE = 10_000
+
+BUILD_LOG_TAIL_LINES = 30
 
 MAX_LOAD = 2.0
 MAX_CORE_BUSY = 0.5
@@ -224,7 +228,10 @@ def adopt(cache_dir: str) -> None:
                 )
             path.rename(moved)
             print(f"adopted: {path.name} → {moved}")
-        print(f"{spec_path.name} benchmarked commit {commit}")
+        if len(files) == 1:
+            print(f"{spec_path.name} is for commit {commit}, and was never run")
+        else:
+            print(f"{spec_path.name} benchmarked commit {commit}")
 
 
 def commit_with_fingerprint(uncommitted: dict) -> str | None:
@@ -272,6 +279,75 @@ def with_commit(document: dict, commit: str) -> dict:
     return document
 
 
+# build
+
+
+def build(cache_dir: str, command: str, cwd: str, sides: list[str]) -> None:
+    """Runs `command` for `sides` at the same time, each in its own `<side>/src/<cwd>`.
+
+    Each side gets its own target dir, so each keeps its own incremental build,
+    and its log in `<side>/build.log`.
+    A side that fails does not stop the other. Fails if any side failed.
+    """
+    jobs = {}
+    for side in sides:
+        side_dir = Path(cache_dir).expanduser() / side
+        workdir = side_dir / "src" / cwd
+        if not workdir.is_dir():
+            raise BenchError(f"{workdir} does not exist: sync the side first")
+        for name in ("wheels", "site"):
+            shutil.rmtree(side_dir / name, ignore_errors=True)
+        (side_dir / "wheels").mkdir()
+        env = {
+            **os.environ,
+            "SIDE_DIR": str(side_dir),
+            "WHEELS": str(side_dir / "wheels"),
+            "CARGO_TARGET_DIR": str(side_dir / "target"),
+            # Fail at once, rather than hang, on a download the sandbox would block.
+            "CARGO_NET_OFFLINE": "true",
+        }
+        # The child keeps its own copy of the file descriptor.
+        with open(side_dir / "build.log", "w") as log_file:
+            process = subprocess.Popen(
+                ["bash", "-eo", "pipefail", "-c", command],
+                cwd=workdir,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+            )
+        jobs[side] = (process, side_dir, time.monotonic())
+        log(f"building {side}, log in {side_dir / 'build.log'}")
+
+    failed = []
+    for side, (process, side_dir, started) in jobs.items():
+        code = process.wait()
+        seconds = time.monotonic() - started
+        if code == 0:
+            wheels = sorted((side_dir / "wheels").glob("*.whl"))
+            for wheel in wheels:
+                with zipfile.ZipFile(wheel) as archive:
+                    archive.extractall(side_dir / "site")
+            print(
+                f"ok: {side} in {format_rough_duration(seconds)},"
+                f" {len(wheels)} wheel(s) unpacked into {side_dir / 'site'}",
+                flush=True,
+            )
+        else:
+            failed.append(side)
+            lines = (side_dir / "build.log").read_text(errors="replace").splitlines()
+            tail = "\n".join(lines[-BUILD_LOG_TAIL_LINES:])
+            print(
+                f"FAILED: {side} exited with {code} after {format_rough_duration(seconds)},"
+                f" last lines of {side_dir / 'build.log'}:\n{tail}",
+                flush=True,
+            )
+    if failed:
+        raise BenchError(
+            f"the build of {' and '.join(failed)} failed: fix it, then rerun with --side"
+        )
+
+
 # smoke
 
 
@@ -284,6 +360,9 @@ def smoke(spec_path: str) -> None:
         smoked = {side: smoke_case(spec, case, side) for side in SIDES}
         overhead = max(overhead for overhead, _ in smoked.values())
         if warning := starting_scale_warning(case, smoked["before"][1]):
+            warnings.append(warning)
+        warning = no_input_cache_warning(spec, case)
+        if warning and warning not in warnings:
             warnings.append(warning)
         if case_timing(case) == "wall":
             log(f"ok: {case['name']} (wall-timed), {overhead:.2g} s per process")
@@ -342,6 +421,19 @@ def starting_scale_warning(case: dict, smoke_seconds: float) -> str | None:
         f" so at {scale:,} it takes at most about {at_most:.2g} s,"
         f" below the {MIN_SECONDS} s that calibration aims for."
         f" Start at {suggested:,} or more."
+    )
+
+
+def no_input_cache_warning(spec: dict, case: dict) -> str | None:
+    """Warns when a case with a scale left no cached input, so it has no `build_input`."""
+    scale = smoke_scale(case)
+    if case_timing(case) == "wall" or scale is None:
+        return None
+    if input_path(spec, case, scale).exists():
+        return None
+    return (
+        f"{case['name']}: has no build_input, so it builds its input in every process,"
+        " and the estimate is too low. Move building the input into build_input."
     )
 
 
@@ -444,9 +536,13 @@ def system_warnings(state: dict) -> list[str]:
     if state["power"] == "on battery":
         warnings.append("The laptop is on battery power. Plug it in.")
     if state["load"] > MAX_LOAD:
-        warnings.append(
-            f"The 1-minute load average is {state['load']:.2f}, above {MAX_LOAD}."
-        )
+        warning = f"The 1-minute load average is {state['load']:.2f}, above {MAX_LOAD}."
+        if state["busiest_core"] <= MAX_CORE_BUSY:
+            warning += (
+                " No core is busy now, so it is probably work that just ended,"
+                " such as a build or smoke test: check again in a minute."
+            )
+        warnings.append(warning)
     if state["busiest_core"] > MAX_CORE_BUSY:
         warnings.append(
             f"A core was {state['busiest_core']:.0%} busy over 1 s, so something else is running."
@@ -899,6 +995,20 @@ def main() -> None:
         "adopt", help="move runs of uncommitted changes that have since been committed"
     )
     adopt_parser.add_argument("cache_dir")
+    build_parser = commands.add_parser(
+        "build", help="build both sides at the same time, each with its own target dir"
+    )
+    build_parser.add_argument("cache_dir")
+    build_parser.add_argument(
+        "--cwd", default=".", help="the directory below <side>/src to build in"
+    )
+    build_parser.add_argument(
+        "--side", choices=SIDES, help="build only this side, such as after a failure"
+    )
+    build_parser.add_argument(
+        "build_command",
+        help="run with bash in each side, with SIDE_DIR, WHEELS and CARGO_TARGET_DIR set",
+    )
     smoke_parser = commands.add_parser(
         "smoke", help="run every case once at a small scale, and estimate the duration"
     )
@@ -917,6 +1027,9 @@ def main() -> None:
             sync_source(args.repo, args.ref, args.dest)
         elif args.command == "adopt":
             adopt(args.cache_dir)
+        elif args.command == "build":
+            sides = [args.side] if args.side else list(SIDES)
+            build(args.cache_dir, args.build_command, args.cwd, sides)
         elif args.command == "smoke":
             smoke(args.spec)
         elif args.command == "check":
