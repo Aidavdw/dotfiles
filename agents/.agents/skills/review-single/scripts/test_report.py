@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from report import errors, letters, render
+from report import errors, letters, render, todo_subjects
 
 FINDING = {
     "severity": "consider", "file": "src/a.rs", "line": 3, "item": "area",
@@ -61,6 +61,13 @@ class Test(unittest.TestCase):
         single = {k: v for k, v in REPORT.items() if k != "orchestrator"}
         self.assertEqual(errors(single), [])
         self.assertNotIn("Orchestrator", render(single))
+
+    def test_todo_subjects_match_render_labels(self):
+        f = dict(FINDING, item="`f(a, b)`, the helper")
+        self.assertEqual(todo_subjects(dict(REPORT, findings=[FINDING, dict(f, severity="should fix")])), [
+            "f1a [should fix] f(a, b): Reads the data twice.",
+            "f2a [consider] area: Reads the data twice.",
+        ])
 
     def test_letters(self):
         self.assertEqual([letters(0), letters(25), letters(26)], ["a", "z", "aa"])

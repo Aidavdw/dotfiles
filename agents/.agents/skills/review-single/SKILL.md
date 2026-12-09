@@ -22,4 +22,8 @@ Paths below are relative to this skill's base directory.
 4. **Render** with `python3 scripts/report.py render <report> > <report>.md`.
    Do not show the report in the chat: give the user the path of the Markdown only.
    If you have the `open-in-zathura` tool, open it with that too; else tell the user to open the file.
+   Then put the findings on a todo list, one task per finding:
+   - With pi's `todo` tool (from rpiv-todo): call it with the JSON that `python3 scripts/report.py todo <report>` prints.
+   - Else, if you have another todo or task-list tool, create one task per line of `python3 scripts/report.py checklist <report>`.
+   - Else paste that checklist into the chat.
    If the report does not validate, tell the reviewer the errors and have it fix the report.

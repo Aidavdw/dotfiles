@@ -63,6 +63,10 @@ The scope the user names is a module in `geopolars-compute/src`, or an expressio
 8. **Report.** Run `python3 ../review-single/scripts/report.py render <merged.json> > <temp directory>/merged.md`.
    Do not show the report in the chat: give the user the path of the Markdown only.
    If you have the `open-in-zathura` tool, open it with that too; else tell the user to open the file.
+   Then put the findings on a todo list, one task per finding:
+   - With pi's `todo` tool (from rpiv-todo): call it with the JSON that `python3 ../review-single/scripts/report.py todo <merged.json>` prints.
+   - Else, if you have another todo or task-list tool, create one task per line of `python3 ../review-single/scripts/report.py checklist <merged.json>`.
+   - Else paste that checklist into the chat.
    The findings have ids, so the user can pick them ("fix f1a and f2b").
 
 ## Authority

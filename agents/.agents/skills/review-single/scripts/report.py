@@ -3,6 +3,8 @@
 
 Usage: report.py validate <report.json>
        report.py render <report.json>
+       report.py todo <report.json>       the `create` call for pi's `todo` tool, as JSON
+       report.py checklist <report.json>  the same list as a Markdown checklist
 """
 
 import json
@@ -97,6 +99,29 @@ def cell(value):
     return value.replace("|", "\\|").replace("\n", "<br>")
 
 
+def split_item(item):
+    """"`name`, what it is" -> ("`name`", "what it is")."""
+    name, sep, what = re.match(r"((?:`[^`]*`|[^,`])*)(, )?(.*)", item, re.S).groups()
+    return (name, what) if sep else (item, "")
+
+
+def grouped(report):
+    """[((item, file), [(label, finding), ...]), ...]: the group with the most urgent finding first."""
+    groups = {}
+    for f in report["findings"]:
+        groups.setdefault((f["item"], f["file"]), []).append(f)
+    for findings in groups.values():
+        findings.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["line"]))
+    order = sorted(groups, key=lambda g: (SEVERITIES.index(groups[g][0]["severity"]), g[1], g[0]))
+    return [(g, [(f"f{n}{letters(i)}", f) for i, f in enumerate(groups[g])]) for n, g in enumerate(order, 1)]
+
+
+def todo_subjects(report):
+    """"f1a [should fix] against_one: <summary>" per finding, in report order."""
+    return [f"{label} [{f['severity']}] {split_item(item)[0].replace('`', '')}: {f['summary']}"
+            for (item, _), findings in grouped(report) for label, f in findings]
+
+
 def render(report):
     reviewers = report["reviewer"] if isinstance(report["reviewer"], list) else [report["reviewer"]]
     rows = [("Reviewers", ", ".join(reviewers))]
@@ -106,30 +131,17 @@ def render(report):
     rows += report["facts"].items()
     out = ["| Field | Value |", "|---|---|"] + [f"| {cell(k)} | {cell(v)} |" for k, v in rows]
 
-    # Group by the part of the code; the group with the most urgent finding comes first.
-    groups = {}
-    for f in report["findings"]:
-        groups.setdefault((f["item"], f["file"]), []).append(f)
-    for findings in groups.values():
-        findings.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["line"]))
-    order = sorted(groups, key=lambda g: (SEVERITIES.index(groups[g][0]["severity"]), g[1], g[0]))
-
-    labels = {}
-    for n, g in enumerate(order, 1):
-        for i, f in enumerate(groups[g]):
-            labels[id(f)] = f"f{n}{letters(i)}"
-    ids = {f["id"]: labels[id(f)] for f in report["findings"] if "id" in f}
+    groups = grouped(report)
+    ids = {f["id"]: label for _, findings in groups for label, f in findings if "id" in f}
 
     if not report["findings"]:
         out += ["", "Nothing found."]
-    for item, file in order:
+    for (item, file), findings in groups:
         # "`name`, what it is": the name is the heading, the rest a line under it.
-        name, sep, what = re.match(r"((?:`[^`]*`|[^,`])*)(, )?(.*)", item, re.S).groups()
-        if not sep:
-            name, what = item, ""
+        name, what = split_item(item)
         out += ["", "---", "", f"# {name}"] + ([what] if what else []) + [f"in `{file}`"]
-        for f in groups[(item, file)]:
-            out += ["", f"## {ICONS[f['severity']]} {f['severity']} ({labels[id(f)]}): {f['summary']}",
+        for label, f in findings:
+            out += ["", f"## {ICONS[f['severity']]} {f['severity']} ({label}): {f['summary']}",
                     f"Where: `{file}:{f['line']}`"]
             sections = [
                 ("Explanation", f["claim"]),
@@ -150,7 +162,7 @@ def render(report):
 
 def main():
     args = sys.argv[1:]
-    if len(args) != 2 or args[0] not in ("validate", "render"):
+    if len(args) != 2 or args[0] not in ("validate", "render", "todo", "checklist"):
         sys.exit(__doc__)
     try:
         with open(args[1]) as fh:
@@ -162,8 +174,13 @@ def main():
         sys.exit("invalid report:\n" + "\n".join(f"- {e}" for e in errs))
     if args[0] == "validate":
         print("valid")
-    else:
+    elif args[0] == "render":
         print(render(report), end="")
+    elif args[0] == "todo":
+        print(json.dumps({"action": "create", "tasks": [{"subject": s} for s in todo_subjects(report)]},
+                         ensure_ascii=False))
+    else:
+        print("".join(f"- [ ] {s}\n" for s in todo_subjects(report)), end="")
 
 
 if __name__ == "__main__":
