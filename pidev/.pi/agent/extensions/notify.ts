@@ -19,7 +19,7 @@ const BRANCH_ICON = "\uec6f";
 
 type Kind = "finished" | "failed" | "input";
 const STYLE: Record<Kind, { urgency: string; icon: string }> = {
-  finished: { urgency: "low", icon: "object-select-symbolic" }, // checkmark
+  finished: { urgency: "critical", icon: "object-select-symbolic" }, // checkmark; critical = sticky (swaync timeout-critical: 0)
   failed: { urgency: "critical", icon: "dialog-error-symbolic" },
   input: { urgency: "critical", icon: "dialog-question-symbolic" },
 };
