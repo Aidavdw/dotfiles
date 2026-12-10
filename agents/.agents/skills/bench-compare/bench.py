@@ -291,7 +291,8 @@ def build(cache_dir: str, command: str, cwd: str, sides: list[str]) -> None:
     """
     jobs = {}
     for side in sides:
-        side_dir = Path(cache_dir).expanduser() / side
+        # Absolute, as the command runs in another directory.
+        side_dir = Path(cache_dir).expanduser().resolve() / side
         workdir = side_dir / "src" / cwd
         if not workdir.is_dir():
             raise BenchError(f"{workdir} does not exist: sync the side first")
@@ -316,26 +317,35 @@ def build(cache_dir: str, command: str, cwd: str, sides: list[str]) -> None:
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
             )
-        jobs[side] = (process, side_dir, time.monotonic())
+        fresh = not (side_dir / "target").exists()
+        jobs[side] = (process, side_dir, time.monotonic(), fresh)
         log(f"building {side}, log in {side_dir / 'build.log'}")
 
     failed = []
-    for side, (process, side_dir, started) in jobs.items():
+    for side, (process, side_dir, started, fresh) in jobs.items():
         code = process.wait()
         seconds = time.monotonic() - started
+        lines = (side_dir / "build.log").read_text(errors="replace").splitlines()
         if code == 0:
             wheels = sorted((side_dir / "wheels").glob("*.whl"))
             for wheel in wheels:
                 with zipfile.ZipFile(wheel) as archive:
                     archive.extractall(side_dir / "site")
+            compiled = sum(line.lstrip().startswith("Compiling ") for line in lines)
             print(
                 f"ok: {side} in {format_rough_duration(seconds)},"
+                f" {compiled} crate(s) compiled{' into a new target dir' if fresh else ''},"
                 f" {len(wheels)} wheel(s) unpacked into {side_dir / 'site'}",
                 flush=True,
             )
+            if not wheels:
+                print(
+                    f"WARNING: no wheel in {side_dir / 'wheels'}:"
+                    " if the project builds wheels, its command must write them to $WHEELS",
+                    flush=True,
+                )
         else:
             failed.append(side)
-            lines = (side_dir / "build.log").read_text(errors="replace").splitlines()
             tail = "\n".join(lines[-BUILD_LOG_TAIL_LINES:])
             print(
                 f"FAILED: {side} exited with {code} after {format_rough_duration(seconds)},"
@@ -368,7 +378,7 @@ def smoke(spec_path: str) -> None:
             log(f"ok: {case['name']} (wall-timed), {overhead:.2g} s per process")
         else:
             log(
-                f"ok: {case['name']} ({case['engine']}),"
+                f"ok: {case['name']} ({case['engine']}, scale {smoke_scale(case)}),"
                 f" {overhead:.2g} s per process besides the timed runs"
             )
         case_low, case_high = estimated_case_seconds(case, overhead)

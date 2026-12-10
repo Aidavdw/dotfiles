@@ -29,7 +29,7 @@ Everything here runs inside the sandbox.
 The sandbox kills whatever a bash call leaves running when it returns, so never start anything with `&` or `nohup`:
 run it in the foreground, or with `bash_background` (see step 8).
 `~/.cache/bench-compare` is writable, `.git` is not, so the sources come from `git archive`, never from a worktree.
-Builds must work offline.
+Builds must work offline (`bench.py build` sets `CARGO_NET_OFFLINE=true` for you).
 If cargo or maturin needs to download something, stop and ask before running that step unsandboxed.
 
 ## Layout
@@ -68,6 +68,8 @@ so the second side can come out "fresh" with the first side's artefacts.
    - `worktree`: before is `HEAD`, after is the working tree, uncommitted changes included;
    - `<a>..worktree`: before is `<a>`, after is the working tree;
    - nothing: as `<branch>`, for the current branch.
+
+   A request in words maps onto these: "the last commit against the one before" is `HEAD`.
 
    If the argument could mean several of these (e.g. a branch name that is also a hash prefix), ask.
    If `git status --porcelain --untracked-files=no` shows uncommitted changes and the after side is not the working tree,
@@ -122,6 +124,8 @@ so the second side can come out "fresh" with the first side's artefacts.
    - Both sides run against the polars already installed in `~/geopolars/.venv`.
      The polars `rev` in each side's `Cargo.toml` must therefore equal the hash in the name of `~/geopolars/.polars/.rev-<hash>`.
      If any of the three differ, stop and tell the user.
+     `grep -ho 'rev = "[0-9a-f]*"' ~/.cache/bench-compare/geopolars/*/src/Cargo.toml | sort -u; ls -a ~/geopolars/.polars | grep rev-`
+     shows all three.
    - Run `~/geopolars/.venv/bin/maturin build --release --out "$WHEELS"`, with `--cwd geopolars`.
    - Interpreter: `~/geopolars/.venv/bin/python`.
      Side environment: `PYTHONPATH=<side>/site`.
@@ -130,8 +134,11 @@ so the second side can come out "fresh" with the first side's artefacts.
    **Anything else:** use the project's `release` profile (`cargo build --release`, `maturin build --release`, ...),
    and copy the binaries a case runs into `"$SIDE_DIR/bin/"`.
 
+   For each side, it prints how many crates were compiled, and whether its target dir was new.
    A build after an earlier one of the same side should be incremental.
-   If it rebuilds nearly everything, tell the user.
+   If it rebuilds nearly everything, tell the user, with the likely cause:
+   a new target dir, a toolchain update, or changed `RUSTFLAGS` or other env vars.
+   A warning that there is no wheel means the command did not write its wheels to `$WHEELS`.
 
    Done when both sides are built, and a build failure has been reported and resolved with the user.
 
@@ -176,20 +183,25 @@ so the second side can come out "fresh" with the first side's artefacts.
      as polars only spreads the work over all threads once the input is large enough.
      The `*.results.json` files of earlier runs in `~/.cache/bench-compare/<repo>/` record the scale each case calibrated to.
    - Leave out IO, and helpers that do work while the plan is built, such as `gpl.from_geoparquet`.
+   - A case about a special path, such as errors, nulls or NaNs, must hit it.
+     Check once, at smoke scale, that its output has the nulls or NaNs it should, in the share you intended.
    - `run_case` builds the query once, runs it once untimed, then times it `BENCH_RUNS` times (default 1).
      On the streaming engine it times execution only, without planning.
      On the in-memory engine it times the whole `collect`,
      which is why the plan must stay minimal.
 
    Every case runs on both engines, as two entries in the spec.
+   Anything that is not a Python polars query is timed as the wall-clock time of the whole process.
 
    Reuse a case in `cases/` when it measures what you need.
    If it no longer runs against the current code (e.g. an import that moved), update it in place;
    older specs that use it need not run any more.
    If the fix would change what it measures, write a new case instead.
-   Anything that is not a Python polars query is timed as the wall-clock time of the whole process.
+   The same goes for the shared `_*.py` modules in `cases/`: add new functions,
+   but never change what an existing one returns, as other cases use it.
 
 5. **Write `spec.json`.**
+   When the cases match an earlier spec's, copy it, and change its sides and add or remove cases.
 
    ```json
    {
