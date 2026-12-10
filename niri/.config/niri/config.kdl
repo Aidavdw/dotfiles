@@ -677,6 +677,7 @@ binds {
     // Fullscreen while keeping bar up. Also no fullscreen mode
     Mod+F { maximize-window-to-edges; }
 
+    Mod+V { spawn "voxtype" "record" "toggle"; }
 }
 
 switch-events {

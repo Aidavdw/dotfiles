@@ -1,0 +1,8 @@
+engine = "parakeet"
+state_file = "auto"
+
+[parakeet]
+model = "parakeet-ultra-Q8_0.gguf"
+
+[hotkey]
+enabled = false
