@@ -277,9 +277,9 @@ so the second side can come out "fresh" with the first side's artefacts.
    If there were warnings, the user may want you to check again first.
 
 8. **Run.**
-   Run `python3 bench.py check` again, right before the run.
-   If it warns about something the banner did not, tell the user and wait.
-   Then start `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` with `bash_background`,
+   The user's yes means run now. No need to check for activity again.
+   The run logs its own warnings, and the report shows them.
+   Start `python3 bench.py run ~/.cache/bench-compare/<repo>/spec.json` with `bash_background`,
    with its output in a log file next to the spec (see below).
    It starts with one discarded warm-up per side at a small scale, as the first process after a build pays for cold caches.
    Then, per case, it:
@@ -311,7 +311,7 @@ so the second side can come out "fresh" with the first side's artefacts.
 
    - A fix that does not, such as a starting scale, a path, an import or a stale build,
      is covered by the yes you have.
-     Run `bench.py check` again, and rerun straight away unless it warns about something the banner did not.
+     Rerun straight away.
      Tell the user what failed and what you changed.
    - A fix that does needs a new ready banner, and a new yes.
 
