@@ -789,8 +789,15 @@ def run_once(
     modules = side_spec.get("modules", {})
     env["BENCH_CHECK_MODULES"] = ",".join(modules)
 
+    cpus = bench_cpus()
     start = time.perf_counter()
-    result = subprocess.run(argv, env=env, capture_output=True, text=True)
+    result = subprocess.run(
+        argv,
+        env=env,
+        capture_output=True,
+        text=True,
+        preexec_fn=(lambda: os.sched_setaffinity(0, cpus)) if cpus else None,
+    )
     wall_seconds = time.perf_counter() - start
     if result.returncode != 0:
         raise BenchError(
@@ -812,6 +819,18 @@ def run_once(
     seconds = [float(line.removeprefix("BENCH_SECONDS=")) for line in printed]
     PROCESS_SECONDS["timed"] += sum(seconds)
     return seconds
+
+
+def bench_cpus() -> set[int] | None:
+    """The P-cores, to keep cases off the slower E-cores; None if the CPU is not hybrid."""
+    listed = read_text(Path("/sys/devices/cpu_core/cpus"))
+    if not listed:
+        return None
+    cpus = set()
+    for part in listed.split(","):
+        first, _, last = part.partition("-")
+        cpus.update(range(int(first), int(last or first) + 1))
+    return cpus
 
 
 def substitute(arg: str, variables: dict[str, str]) -> str:
