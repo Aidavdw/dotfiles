@@ -9,7 +9,7 @@
 import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { promisify } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const run = promisify(execFile);
@@ -169,7 +169,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("ui_prompt_start", (event, ctx) => {
-    void notify(ctx, "input", async () => ({ title: "Needs input", body: event.title ?? "" }));
+    void notify(ctx, "input", async () => ({ title: "Needs input", body: stripVTControlCharacters(event.title ?? "") })); // titles may carry ANSI colours
   });
 
   pi.on("ui_prompt_end", () => dismiss());
