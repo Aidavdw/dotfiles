@@ -3,6 +3,10 @@ state_file = "auto"
 
 [parakeet]
 model = "parakeet-ultra-Q8_0.gguf"
+on_demand_loading = true
 
 [hotkey]
 enabled = false
+
+[output.notification]
+on_transcription = false
