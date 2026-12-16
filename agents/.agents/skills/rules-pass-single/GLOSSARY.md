@@ -56,7 +56,7 @@ A **Verdict** saying the **Latest text** breaks none of a **Ruleset**'s rules.
 _Avoid_: OK (except as the marker)
 
 **Suggestion**:
-A **Verdict** that proposes a complete new text. Another **Ruleset** still has to approve it.
+A **Verdict** that proposes a complete new text. Its own **Ruleset** and every later one in the run still have to approve it.
 _Avoid_: rewrite, fix
 
 **Cut**:
@@ -69,7 +69,7 @@ A final **Verdict** that removes the whole **Entry** from the file.
 A final **Verdict** that renames the item a comment documents, instead of keeping the comment.
 
 **Codes line**:
-The rule IDs that the **Latest text** breaks, written in front of a **Suggestion**, **Deletion**, or **Rename**.
+The rule IDs that the **Latest text** breaks, after the name of the **Ruleset** that found them, written in front of a **Suggestion**, **Deletion**, or **Rename**.
 
 **Move**:
 A fact that one **Entry** hands to another, where it belongs, and drops from its own text.

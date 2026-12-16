@@ -8,7 +8,7 @@ Fails without writing anything if a ruleset has not approved an entry's latest t
 or a Python file would no longer parse.
 Each file is edited back to front, so earlier line numbers stay valid.
 Prints a count per verdict, every `[RENAME]` for the orchestrator to apply,
-and every `[MANUAL]` (by its line before writing).
+every `[MANUAL]`, and the codes lines of every entry it changed (all by their line before writing).
 """
 
 import ast
@@ -17,7 +17,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from state import MOVETO, RULESETS, Entry, is_separator, read_state, sole_docstrings, validate
+from state import CODES, MOVETO, RULESETS, Entry, is_separator, pending_rulesets, read_state, sole_docstrings, validate
 
 
 def replacement(entry: Entry, state: str) -> list[str] | None:
@@ -84,9 +84,9 @@ def main() -> None:
     validate(entries)
     unfinished = []
     for e in entries:
-        waiting = [r for r in rulesets if not e.is_done(r)]
+        waiting = pending_rulesets(e, rulesets)
         if any(MOVETO.fullmatch(l) for l in e.body):
-            waiting.append("link_moves.py")
+            waiting.append("next_round.py")
         if waiting:
             unfinished.append(f"{e.path}:{e.line} waits for {', '.join(waiting)}")
     if unfinished:
@@ -129,13 +129,22 @@ def main() -> None:
         Path(path).write_text(output)
 
     counts: dict[str, int] = defaultdict(int)
+    changes = []
     for entry in entries:
-        counts[entry.last.split(":")[0].rstrip("]") + "]"] += 1
+        verdict = entry.last.split(":")[0].rstrip("]") + "]"
+        if verdict == "[OK]":
+            verdict += " unchanged" if entry.current == entry.original else " rewritten"
+        counts[verdict] += 1
+        if verdict != "[OK] unchanged":
+            codes = "; ".join(l for l in entry.body if CODES.fullmatch(l))
+            changes.append(f"{entry.path}:{entry.line} {verdict} {codes}".rstrip())
     print("written:", ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     print("\n".join(renames) if renames else "no renames")
     for entry in entries:
         if entry.last == "[MANUAL]":
             print(f"manual: {entry.path}:{entry.line}")
+    if changes:
+        print("changed (see `git diff`, undo with `git checkout -p`):", *changes, sep="\n")
 
 
 if __name__ == "__main__":

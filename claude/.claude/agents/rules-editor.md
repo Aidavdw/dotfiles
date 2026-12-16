@@ -1,7 +1,7 @@
 ---
 name: rules-editor
-description: Judges and rewrites the pending entries of one ruleset in a rules-pass state file. Spawned by the rules-pass skills only.
-tools: Read, Grep, Glob, Bash, Edit
+description: Judges the pending entries of a group of files in a rules-pass state file, and suggests rewrites. Spawned by the rules-pass skills only.
+tools: Read, Grep, Glob, Bash
 effort: medium
 ---
 

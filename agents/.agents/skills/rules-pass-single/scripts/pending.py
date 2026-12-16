@@ -1,42 +1,29 @@
 #!/usr/bin/env python3
-"""Prints every entry of the state file that `ruleset` has not approved since its last change, and validates the file.
+"""Prints every entry in the given files that a ruleset has not approved since its last change.
 
-Usage: pending.py <state file> <ruleset, a file in references/ without .md>
+Usage: pending.py <state file> <ruleset>... --files <path>...
 
-An entry that already had MAX_SUGGESTIONS suggestions, by any ruleset, gets `[MANUAL]` instead.
-A `[DEL]` of a `SAFETY:` comment gets a `[REFUSED:...]`, so the next editor rewrites it instead.
-Prints nothing once the ruleset is done.
+The rulesets are those of the run, in order. Each entry is preceded by a `Pending:` line listing the ones it waits for.
+Prints nothing once the files are done. Changes nothing: `next_round.py` marks the state file.
 """
 
-import sys
+import argparse
 
-from state import RULESETS, read_state, validate, write_state
-
-MAX_SUGGESTIONS = 6
-REFUSED = "[REFUSED: a SAFETY: comment cannot be deleted; rewrite it instead]"
+from state import RULESETS, locked, pending_rulesets, read_state
 
 
 def main() -> None:
-    if len(sys.argv) != 3 or sys.argv[2] not in RULESETS:
-        sys.exit(__doc__)
-    state, ruleset = sys.argv[1:]
-    entries = read_state(state)
-    validate(entries)
-    pending, changed = [], False
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("state")
+    parser.add_argument("rulesets", nargs="+", choices=RULESETS)
+    parser.add_argument("--files", nargs="+", required=True)
+    args = parser.parse_args()
+    with locked(args.state, exclusive=False):
+        entries = read_state(args.state)
     for entry in entries:
-        if entry.is_safety_deleted():
-            entry.body.append(REFUSED)
-            changed = True
-        if entry.is_done(ruleset):
-            continue
-        if entry.suggestions() >= MAX_SUGGESTIONS:
-            entry.body.append("[MANUAL]")
-            changed = True
-        else:
-            pending.append(entry)
-    if changed:
-        write_state(state, entries)
-    print("\n".join(e.render() for e in pending), end="")
+        waiting = pending_rulesets(entry, args.rulesets)
+        if entry.path in args.files and waiting:
+            print(f"Pending: {', '.join(waiting)}\n{entry.render()}")
 
 
 if __name__ == "__main__":

@@ -1,20 +1,24 @@
 """Text extraction and the state file format shared by the rules-pass scripts."""
 
 import ast
+import contextlib
+import fcntl
 import io
-import itertools
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REFERENCES = Path(__file__).resolve().parent.parent / "references"
 RULESETS = sorted(p.stem for p in REFERENCES.glob("*.md"))
-CODES = re.compile(r"[A-Z]\d+( [A-Z]\d+)*( \(.*\))?")
+# The codes line of a suggestion: the ruleset that made it, then the IDs of the rules the text broke.
+CODES = re.compile(rf"(?:({'|'.join(map(re.escape, RULESETS))}): )?[A-Z]\d+( [A-Z]\d+)*( \(.*\))?")
 MOVETO = re.compile(r'\[MOVETO:(.+):(\d+) "(.*)"\]')
 CONTROL = re.compile(r'\[(OK:[\w-]+|DEL|RENAME:.+|MANUAL|MOVEDFROM:.+|REFUSED:.+)\]|\[MOVETO:.+\]( \(linked\))?')
 HEADER = re.compile(r"## (.+):(\d+)")
@@ -251,15 +255,27 @@ class Entry:
     def is_safety_deleted(self) -> bool:
         return self.last == "[DEL]" and any("SAFETY:" in line for line in self.original)
 
-    def is_done(self, ruleset: str) -> bool:
-        """Whether `ruleset` approved the entry since its last change, or the entry has a final verdict."""
+    def is_done(self, ruleset: str, order: list[str]) -> bool:
+        """Whether `ruleset` approved the entry since its last change, or the entry has a final verdict.
+
+        `order` is the rulesets of the run, in order. A suggestion voids the approvals of its own ruleset
+        and the ones after it: the order is chosen so a later ruleset never changes what an earlier one judges.
+        A moved-in fact, or a suggestion by an unknown ruleset, voids every approval.
+        """
         if self.is_safety_deleted():
             return False
         if self.last in ("[DEL]", "[MANUAL]") or self.last.startswith("[RENAME:"):
             return True
-        # Any other ruleset's suggestion, or a moved-in fact, comes after the approval and voids it.
-        approvals = list(itertools.takewhile(lambda line: line.startswith("[OK:"), reversed(self.body)))
-        return f"[OK:{ruleset}]" in approvals
+        mine = order.index(ruleset)
+        for line in reversed(self.body):
+            if line == f"[OK:{ruleset}]":
+                return True
+            if line.startswith("[MOVEDFROM:"):
+                return False
+            if m := CODES.fullmatch(line):
+                if m[1] not in order or order.index(m[1]) <= mine:
+                    return False
+        return False
 
     def suggestions(self) -> int:
         """Verdicts other than an approval, by any ruleset."""
@@ -267,6 +283,11 @@ class Entry:
 
     def render(self) -> str:
         return "\n".join([f"## {self.path}:{self.line}", *self.body]) + "\n"
+
+
+def pending_rulesets(entry: Entry, order: list[str]) -> list[str]:
+    """The rulesets of the run, in order, that have yet to approve the entry."""
+    return [r for r in order if not entry.is_done(r, order)]
 
 
 def strip_blank(lines: list[str]) -> list[str]:
@@ -293,8 +314,21 @@ def write_state(path: str, entries: list[Entry]) -> None:
     Path(path).write_text("\n".join(e.render() for e in entries))
 
 
+@contextlib.contextmanager
+def locked(path: str, exclusive: bool = True):
+    """Holds a lock on the state file, as parallel editors append to it."""
+    with open(path) as f:
+        fcntl.flock(f, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+
+
 def new_state(entries: list[Entry]) -> str:
-    fd, path = tempfile.mkstemp(prefix="rules-pass-", suffix=".md")  # $TMPDIR, else /tmp
+    """Writes a new state file under the cache, kept so a run can be audited later, and returns its path."""
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    folder = Path(cache, "rules-pass", (top or os.getcwd()).lstrip("/"))
+    folder.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), suffix=".md", dir=folder)
     os.close(fd)
     write_state(path, entries)
     return path

@@ -8,6 +8,8 @@ Text: `comments`.
 ## What you may change
 
 Cut, and replace repetitions with references.
+If you cut a fact because it is already written down elsewhere, and leave no reference to it in the text,
+cite where it is on the codes line, e.g. `C3 (see src/parts.rs:12)`.
 A fact that belongs elsewhere (a C3 central place, or C5) moves there:
 add `[MOVETO:path/to/file.rs:40 "the fact, as one line of plain text"]`, and drop the fact from this comment.
 The line is where the target comment starts, or where a new comment should be inserted.

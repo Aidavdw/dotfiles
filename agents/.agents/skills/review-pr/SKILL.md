@@ -29,6 +29,7 @@ so the user has nothing to clean up when they dismiss a finding.
      Review every change in scope, staged or not.
    - **Default**, if the user names nothing: `git diff <fork point>`,
      from `python3 ../rules-pass-single/scripts/fork_point.py` (it prints `<sha> <branch>`). Say which branch it picked.
+     If it warns that the branch is not the default branch, ask the user which of the two fork points to use.
 
    Done when you have the diff command and the list of files in scope.
 

@@ -6,6 +6,7 @@ Usage: collect_git.py --text <comments|prose> (<diff argument, e.g. main...HEAD,
 `comments` collects the comments of `.rs` and `.py` files, `prose` the longer text of `.md` files.
 A piece of text is in scope if one of its lines, or the signature of the item a comment documents, is in a hunk.
 Without `..` the diff is against the working tree, so untracked files are in scope too.
+With `--fork-point`, a parent that is not the default branch gets a warning with the entry count against the default branch.
 """
 
 import argparse
@@ -14,8 +15,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from fork_point import fork_point, git
-from state import EXTENSIONS, FINDERS, entry_for, new_state
+from fork_point import fork_point, git, other_parent
+from state import EXTENSIONS, FINDERS, Entry, entry_for, new_state
 
 
 def changed_lines(diff_arg: str, extensions: tuple[str, ...]) -> dict[str, set[int] | None]:
@@ -42,6 +43,16 @@ def changed_lines(diff_arg: str, extensions: tuple[str, ...]) -> dict[str, set[i
     return changed
 
 
+def collect(diff_arg: str, text: str) -> list[Entry]:
+    entries = []
+    for path, lines in changed_lines(diff_arg, EXTENSIONS[text]).items():
+        for block in FINDERS[text](path):
+            span = set(range(block.start, block.start + len(block.lines))) | set(block.item)
+            if lines is None or span & lines:
+                entries.append(entry_for(path, block))
+    return entries
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--text", choices=FINDERS, required=True)
@@ -53,14 +64,13 @@ def main() -> None:
     if args.fork_point:
         arg, branch = fork_point()
         print(f"fork point: {arg} ({branch})")
-    entries = []
-    for path, lines in changed_lines(arg, EXTENSIONS[args.text]).items():
-        for block in FINDERS[args.text](path):
-            span = set(range(block.start, block.start + len(block.lines))) | set(block.item)
-            if lines is None or span & lines:
-                entries.append(entry_for(path, block))
+    entries = collect(arg, args.text)
     print(new_state(entries))
     print(f"{len(entries)} entries")
+    if args.fork_point and (other := other_parent(branch)):
+        count = len(collect(other[0], args.text))
+        print(f"warning: {branch} is not the default branch. Against {other[1]} there are {count} entries:"
+              f" collect_git.py --text {args.text} {other[0]}")
 
 
 if __name__ == "__main__":
