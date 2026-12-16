@@ -4,6 +4,7 @@
 [init]
     # Using inclusive language is not very hard :)
 	defaultBranch = main
+	defaultObjectFormat = sha256
 
 # Do diffing with nvim
 [merge]
