@@ -45,6 +45,7 @@ class Test(unittest.TestCase):
         self.assertIn("## \uf057 should fix (f1a): Reads the data twice.\nWhere: `src/b.rs:9`\n\n### Explanation\nTwo passes.\n", out)
         self.assertIn("## \uf0eb consider (f2a)", out)
         self.assertIn("## \uf059 question (f2b)", out)
+        self.assertIn("## \uf05e blocker (f1a)", render(dict(REPORT, findings=[dict(FINDING, severity="blocker")])))
         self.assertIn("### Contradicts\nf1a", out)
         self.assertIn("### Contradicts\nf2a", out)
         self.assertIn("### Evidence\n- x\n- y", out)

@@ -11,7 +11,7 @@ import json
 import re
 import sys
 
-SEVERITIES = ["should fix", "consider", "question"]
+SEVERITIES = ["blocker", "should fix", "consider", "question"]
 STATUSES = ["passes", "fails", "n/a"]
 FINDING_REQUIRED = ["severity", "file", "line", "item", "summary", "rule", "claim", "evidence", "fix"]
 FINDING_OPTIONAL = ["id", "contradicts"]
@@ -81,8 +81,8 @@ def errors(report):
     return errs
 
 
-# Nerd Font icons: nf-fa-times_circle, nf-fa-lightbulb_o, nf-fa-question_circle.
-ICONS = {"should fix": "\uf057", "consider": "\uf0eb", "question": "\uf059"}
+# Nerd Font icons: nf-fa-ban, nf-fa-times_circle, nf-fa-lightbulb_o, nf-fa-question_circle.
+ICONS = {"blocker": "\uf05e", "should fix": "\uf057", "consider": "\uf0eb", "question": "\uf059"}
 
 
 def letters(i):

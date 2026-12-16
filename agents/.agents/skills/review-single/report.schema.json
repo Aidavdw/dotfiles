@@ -39,7 +39,7 @@
         "additionalProperties": false,
         "required": ["severity", "file", "line", "item", "summary", "rule", "claim", "evidence", "fix"],
         "properties": {
-          "severity": {"enum": ["should fix", "consider", "question"]},
+          "severity": {"enum": ["blocker", "should fix", "consider", "question"]},
           "file": {"type": "string"},
           "line": {"type": "integer", "minimum": 1},
           "item": {"type": "string"},

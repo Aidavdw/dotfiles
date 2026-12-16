@@ -10,7 +10,7 @@ Read your `Rules` first.
   Where it does not cover something you came across, report a *question*: "the guides do not say …".
 - **Review only the scope.** Do not report the same problem elsewhere,
   unless your rules ask you to look elsewhere (e.g. for copies of code in the scope).
-- **Read only.** Never edit the repository or touch git.
+- **Read only.** Never edit the repository or change its git state (reading with `git diff`, `git show` or `git log` is fine).
   Scratch files (scripts, test inputs) go in `$TMPDIR`.
   A build is available: you may run the code.
 - **Stay in your lane.** Report only against your rules and the authority sections in your brief.
@@ -21,12 +21,12 @@ Read your `Rules` first.
 Write one JSON object to the `Report` path, following `report.schema.json` next to this file:
 
 - `time`: when you finish, from `date -Iseconds`.
-- `reviewer`: the name of your rules file, without `.md`.
+- `reviewer`: the name of your rules file, without `.md`; a list of them if your brief has several `Rules`.
 - `facts`: the headline facts your rules ask for, as `{"<name>": "<one line>"}`. Usually empty.
 - `rules`: every rule from your rules file and your authority sections,
   each with `status` *passes*, *fails* or *n/a*, and a few words on `why`.
 - `findings`: one object per problem, with
-  - `severity`: *should fix*, *consider*, or *question* (the author can decide what you cannot);
+  - `severity`: *blocker*, *should fix*, *consider*, or *question* (the author can decide what you cannot), as your rules define them;
   - `file` (relative to the checkout) and `line`;
   - `item`: the part of the code the finding is about, as a short header the report groups findings under:
     its name, and what it is when the name does not say (e.g. "`check_coords`, the helper that validates inputs");
