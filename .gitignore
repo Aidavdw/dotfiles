@@ -7,3 +7,5 @@ mpd/.mpdscribble/mpdscribble.conf
 mpd/.config/mpd/database
 !CLAUDE.local.md
 __pycache__/
+.pi/
+!/pidev/.pi/
