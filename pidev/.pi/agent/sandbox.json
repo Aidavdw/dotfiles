@@ -13,7 +13,8 @@
     "allowedDomains": [
       "*.google.com",
       "*.github.com",
-      "raw.githubusercontent.com"
+      "raw.githubusercontent.com",
+      "docs.pola.rs"
     ],
     "deniedDomains": []
   },
@@ -40,16 +41,21 @@
       "~/.rustup",
       "~/.cache/uv",
       "~/.gitconfig",
-      "~/.cache/bench-compare",
       "~/.local/bin",
       "~/.pi/agent",
-      "~/.agents/skills"
+      "~/polars",
+      "~/geopolars",
+      "~/agpl",
+      "~/bgpl",
+      "~/.agents"
     ],
     "allowWrite": [
       ".",
       "/tmp",
       "~/.pi/agent/pi-plan-mode",
-      "/home/aida/.cache/bench-compare"
+      "~/bench-compare",
+      "~/rules-pass",
+      "/home/aida/repos/geopolars-agent-docs"
     ],
     "denyWrite": [
       ".env",

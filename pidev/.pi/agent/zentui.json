@@ -29,7 +29,7 @@
           "pathDisplay": "project",
           "contextFormat": "percent-total",
           "contextGauge": false,
-          "showSessionName": true,
+          "showSessionName": false,
           "showTimer": true,
           "showCost": false,
           "showCacheHit": false,
@@ -138,6 +138,9 @@
       "messages": {
         "custom": true,
         "values": [
+          "Remembering to use a condom",
+          "fucking up yer code real bad",
+          "you'll never financially recover from this~",
           "On it~~",
           "Cooking hard"
         ]

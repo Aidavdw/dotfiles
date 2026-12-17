@@ -15,7 +15,6 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 const run = promisify(execFile);
 const SUMMARY_MODEL = ["anthropic", "claude-haiku-4-5"] as const;
 const SUMMARY_TIMEOUT_MS = 8000;
-const BRANCH_ICON = "\uec6f";
 
 type Kind = "finished" | "failed" | "input";
 const STYLE: Record<Kind, { urgency: string; icon: string }> = {
@@ -78,11 +77,10 @@ async function focusTerminal(pid: number) {
   if (win) await run("niri", ["msg", "action", "focus-window", "--id", String(win.id)]).catch(() => {});
 }
 
-async function heading(cwd: string): Promise<string> {
+/** "Project · Session topic" (topic from session-topic.ts or /name). */
+function heading(cwd: string, topic?: string): string {
   const project = basename(cwd);
-  const git = (...args: string[]) => run("git", ["-C", cwd, ...args]).then((r) => r.stdout.trim(), () => "");
-  const branch = (await git("branch", "--show-current")) || (await git("rev-parse", "--short", "HEAD"));
-  return project.charAt(0).toUpperCase() + project.slice(1) + (branch ? `  ${BRANCH_ICON} ${branch}` : "");
+  return project.charAt(0).toUpperCase() + project.slice(1) + (topic ? ` · ${topic}` : "");
 }
 
 async function summarize(ctx: ExtensionContext, prompt: string, reply: string): Promise<string> {
@@ -122,7 +120,8 @@ export default function (pi: ExtensionAPI) {
   async function notify(ctx: ExtensionContext, kind: Kind, makeText: () => Promise<{ title: string; body: string }>) {
     if (ctx.mode !== "tui") return;
     const gen = ++generation;
-    const [{ title, body }, head, focused] = await Promise.all([makeText(), heading(ctx.cwd), niriJson("focused-window")]);
+    const [{ title, body }, focused] = await Promise.all([makeText(), niriJson("focused-window")]);
+    const head = heading(ctx.cwd, pi.getSessionName()); // read late: the first topic may still be arriving
     if (gen !== generation) return; // dismissed (new input / dialog answered) meanwhile
     if (term && focused?.pid === term) return; // you're already looking at it
     dismiss(); // one notification per session
